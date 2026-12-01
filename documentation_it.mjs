@@ -12,6 +12,18 @@ import path from "path";
 import os from "os";
 import http from "http";
 import { fileURLToPath } from "url";
+import {
+  luniteResolveHumanProfile,
+  luniteHumanDelay,
+  luniteHumanClick,
+  luniteHumanType,
+  luniteHumanFillSummernote,
+  luniteHumanSelectOption,
+  luniteHumanSetDateRangePicker,
+  luniteGetStealthLaunchArgs,
+  luniteGetStealthContextOptions,
+  luniteApplyStealthInitScript,
+} from "./lunite_human_behavior.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,39 +33,108 @@ const __dirname = path.dirname(__filename);
 // ---------------------------------------------------------
 const USER_HOME = os.homedir();
 const CURRENT_USER = process.env.USERNAME || process.env.USER || "Petugas IT";
+const LUNITE_SEED_DIR = __dirname;
+let LUNITE_DATA_DIR = __dirname;
+let lunitePortalBridge = null;
 
-// Smart resolution for playwright-core (works standalone, in project, or global cache)
-let chromium;
-try {
-  const pw = await import("playwright-core");
-  chromium = pw.chromium;
-} catch (err) {
-  const candidatePaths = [
-    path.resolve(process.cwd(), "node_modules", "playwright-core", "index.mjs"),
-    path.join(
-      USER_HOME,
-      ".gemini",
-      "antigravity",
-      "brain",
-      "a3c93ca5-0b5d-4bbc-8ed9-22f0fb099c47",
-      "scratch",
-      "node_modules",
-      "playwright-core",
-      "index.mjs",
-    ),
+/*
+ * Territory: luniteGetDataPath — Resolves a writable data path inside the configured LUNITE_DATA_DIR.
+ */
+export function luniteGetDataPath(...segments) {
+  return path.resolve(LUNITE_DATA_DIR, ...segments);
+}
+
+/*
+ * Territory: luniteGetEvidenceDir — Ensures and returns the writable evidence directory path.
+ */
+export function luniteGetEvidenceDir() {
+  const dir = luniteGetDataPath("evidence");
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+/*
+ * Territory: luniteSaveEvidenceBuffer — Persists a raw image buffer into the writable evidence directory.
+ */
+function luniteSaveEvidenceBuffer(buffer, { fileName = "evidence.png", role = "programmer" } = {}) {
+  const evidenceDir = luniteGetEvidenceDir();
+  const ext = fileName && path.extname(fileName) ? path.extname(fileName) : ".png";
+  const prefix = role === "programmer" ? "programmer_evidence" : "support_evidence";
+  const targetPath = path.resolve(evidenceDir, `${prefix}_${Date.now()}${ext}`);
+  fs.writeFileSync(targetPath, buffer);
+  return targetPath;
+}
+
+/*
+ * Territory: luniteEnsureWritableDataFiles — Seeds writable JSON files into targetDir from bundled defaults without overwriting existing user data.
+ */
+export function luniteEnsureWritableDataFiles(targetDir = LUNITE_DATA_DIR, seedDir = LUNITE_SEED_DIR) {
+  if (!fs.existsSync(targetDir)) {
+    fs.mkdirSync(targetDir, { recursive: true });
+  }
+  const seedPairs = [
+    ["lunar_settings.json.default", "lunar_settings.json"],
+    ["it_templates.json", "it_templates.json"],
+    ["portal_options.json", "portal_options.json"],
   ];
-  let resolved = false;
-  for (const p of candidatePaths) {
-    if (fs.existsSync(p)) {
-      const pw = await import(p);
-      chromium = pw.chromium;
-      resolved = true;
-      break;
+  for (const [srcName, destName] of seedPairs) {
+    const destPath = path.resolve(targetDir, destName);
+    if (!fs.existsSync(destPath)) {
+      const srcPath = path.resolve(seedDir, srcName);
+      if (fs.existsSync(srcPath)) {
+        fs.copyFileSync(srcPath, destPath);
+      }
     }
   }
-  if (!resolved) {
+}
+
+/*
+ * Territory: luniteConfigureRuntime — Configures writable userData storage and optional Electron portal bridge.
+ */
+export function luniteConfigureRuntime({ dataDir = null, portalBridge = null } = {}) {
+  if (dataDir) {
+    LUNITE_DATA_DIR = path.resolve(dataDir);
+    luniteEnsureWritableDataFiles(LUNITE_DATA_DIR, LUNITE_SEED_DIR);
+  }
+  if (portalBridge !== undefined && portalBridge !== null) {
+    lunitePortalBridge = portalBridge;
+  }
+}
+
+// Smart resolution for playwright-core (optional in Electron mode; used for CLI/standalone fallback)
+let chromium = null;
+async function luniteEnsurePlaywrightChromium() {
+  if (chromium) return chromium;
+  try {
+    const pw = await import("playwright-core");
+    chromium = pw.chromium;
+    return chromium;
+  } catch (err) {
+    const candidatePaths = [
+      path.resolve(process.cwd(), "node_modules", "playwright-core", "index.mjs"),
+      path.join(
+        USER_HOME,
+        ".gemini",
+        "antigravity",
+        "brain",
+        "a3c93ca5-0b5d-4bbc-8ed9-22f0fb099c47",
+        "scratch",
+        "node_modules",
+        "playwright-core",
+        "index.mjs",
+      ),
+    ];
+    for (const p of candidatePaths) {
+      if (fs.existsSync(p)) {
+        const pw = await import(p);
+        chromium = pw.chromium;
+        return chromium;
+      }
+    }
     throw new Error(
-      "playwright-core not found. Please install via: npm install playwright-core",
+      "playwright-core tidak tersedia. Jalankan melalui aplikasi desktop Electron atau install playwright-core.",
     );
   }
 }
@@ -62,13 +143,13 @@ try {
 // 0.1 Settings & Portal Options Helpers
 // ---------------------------------------------------------
 function loadSettings() {
-  const settingsPath = path.resolve(__dirname, "lunar_settings.json");
+  const settingsPath = luniteGetDataPath("lunar_settings.json");
   if (fs.existsSync(settingsPath)) {
     try {
       return JSON.parse(fs.readFileSync(settingsPath, "utf8"));
     } catch (_) {}
   }
-  const defaultPath = path.resolve(__dirname, "lunar_settings.json.default");
+  const defaultPath = path.resolve(LUNITE_SEED_DIR, "lunar_settings.json.default");
   if (fs.existsSync(defaultPath)) {
     try {
       return JSON.parse(fs.readFileSync(defaultPath, "utf8"));
@@ -90,6 +171,9 @@ function loadSettings() {
     aiMode: "gemini_fallback",
     localModel: "qwen2.5-coder:7b",
     ollamaUrl: "http://127.0.0.1:11434",
+    humanBehavior: true,
+    humanSpeed: "natural",
+    usePersistentProfile: true,
   };
 }
 
@@ -98,6 +182,9 @@ function getEffectiveSettings() {
   settings.aiMode = settings.aiMode || "gemini_fallback";
   settings.localModel = settings.localModel || "qwen2.5-coder:7b";
   settings.ollamaUrl = settings.ollamaUrl || "http://127.0.0.1:11434";
+  settings.humanBehavior = settings.humanBehavior !== false;
+  settings.humanSpeed = settings.humanSpeed || "natural";
+  settings.usePersistentProfile = settings.usePersistentProfile !== false;
   const activeProf =
     (settings.profiles || []).find(
       (p) =>
@@ -126,7 +213,7 @@ function getEffectiveSettings() {
 }
 
 function saveSettings(settings) {
-  const settingsPath = path.resolve(__dirname, "lunar_settings.json");
+  const settingsPath = luniteGetDataPath("lunar_settings.json");
   // Mirror active profile credentials to root level for instant access
   if (settings.profiles && settings.activeProfile) {
     const activeProf =
@@ -153,31 +240,45 @@ function saveSettings(settings) {
         activeProf.defaultJenisAduan || settings.defaultJenisAduan;
     }
   }
+  fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
   fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), "utf8");
 }
 
 function loadPortalOptions() {
-  const optPath = path.resolve(__dirname, "portal_options.json");
+  const optPath = luniteGetDataPath("portal_options.json");
   if (fs.existsSync(optPath)) {
     try {
       return JSON.parse(fs.readFileSync(optPath, "utf8"));
+    } catch (_) {}
+  }
+  const seedOptPath = path.resolve(LUNITE_SEED_DIR, "portal_options.json");
+  if (seedOptPath !== optPath && fs.existsSync(seedOptPath)) {
+    try {
+      return JSON.parse(fs.readFileSync(seedOptPath, "utf8"));
     } catch (_) {}
   }
   return { unitOptions: [], jenisAduanOptions: [] };
 }
 
 function loadItTemplates() {
-  const tplPath = path.resolve(__dirname, "it_templates.json");
+  const tplPath = luniteGetDataPath("it_templates.json");
   if (fs.existsSync(tplPath)) {
     try {
       return JSON.parse(fs.readFileSync(tplPath, "utf8"));
+    } catch (_) {}
+  }
+  const seedTplPath = path.resolve(LUNITE_SEED_DIR, "it_templates.json");
+  if (seedTplPath !== tplPath && fs.existsSync(seedTplPath)) {
+    try {
+      return JSON.parse(fs.readFileSync(seedTplPath, "utf8"));
     } catch (_) {}
   }
   return [];
 }
 
 function saveItTemplates(templates) {
-  const tplPath = path.resolve(__dirname, "it_templates.json");
+  const tplPath = luniteGetDataPath("it_templates.json");
+  fs.mkdirSync(path.dirname(tplPath), { recursive: true });
   fs.writeFileSync(tplPath, JSON.stringify(templates, null, 2), "utf8");
 
   const globalTplPath = path.join(
@@ -204,29 +305,40 @@ async function extractPortalOptions(portalUrl, username, password) {
   console.log(
     "[*] [Lunar] Extracting live Unit and Jenis Aduan from Si-Pangaduan...",
   );
-  const isWindows = process.platform === "win32";
-  const browser = await chromium.launch({
-    executablePath: isWindows
-      ? undefined
-      : fs.existsSync("/usr/bin/chromium")
-        ? "/usr/bin/chromium"
-        : undefined,
-    channel: isWindows ? "chrome" : undefined,
+  if (lunitePortalBridge && typeof lunitePortalBridge.extractPortalOptions === "function") {
+    const data = await lunitePortalBridge.extractPortalOptions({
+      portalUrl,
+      username,
+      password,
+    });
+    const optPath = luniteGetDataPath("portal_options.json");
+    fs.mkdirSync(path.dirname(optPath), { recursive: true });
+    fs.writeFileSync(optPath, JSON.stringify(data, null, 2), "utf8");
+    console.log(
+      `[+] [Lunar] Saved ${data.unitOptions?.length || 0} units, ${data.jenisAduanOptions?.length || 0} aduan types via Electron Bridge to ${optPath}`,
+    );
+    return data;
+  }
+
+  const settings = getEffectiveSettings();
+  const humanProfile = luniteResolveHumanProfile(settings);
+  const { browser, context, page } = await luniteLaunchHumanBrowserSession({
     headless: true,
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    usePersistentProfile: false,
   });
 
   try {
-    const page = await browser.newPage();
-    await page.goto(portalUrl, { waitUntil: "networkidle", timeout: 15000 });
-    await page.fill("#username", username);
-    await page.fill("#password", password);
-    await page.click("#btnLogin");
-    await page.waitForNavigation({ waitUntil: "networkidle", timeout: 15000 });
+    await luniteEnsurePortalAuthenticated(page, {
+      portalUrl,
+      portalUsername: username,
+      portalPassword: password,
+      humanProfile,
+    });
 
     const formUrl = new URL("pangaduan/formulir_pengaduan", portalUrl).href;
     await page.goto(formUrl, { waitUntil: "networkidle", timeout: 15000 });
     await page.waitForSelector("#id_bagian_api", { timeout: 10000 });
+    await luniteHumanDelay(page, 400 * humanProfile.scale, 850 * humanProfile.scale, humanProfile);
 
     const data = await page.evaluate(() => {
       const getOptions = (sel) => {
@@ -249,15 +361,16 @@ async function extractPortalOptions(portalUrl, username, password) {
       };
     });
 
-    const optPath = path.resolve(__dirname, "portal_options.json");
+    const optPath = luniteGetDataPath("portal_options.json");
+    fs.mkdirSync(path.dirname(optPath), { recursive: true });
     fs.writeFileSync(optPath, JSON.stringify(data, null, 2), "utf8");
     console.log(
       `[+] [Lunar] Saved ${data.unitOptions.length} units, ${data.jenisAduanOptions.length} aduan types, and ${data.petugasOptions?.length || 0} petugas options to ${optPath}`,
     );
-    await browser.close();
+    await luniteCloseBrowserResources({ browser, context });
     return data;
   } catch (err) {
-    await browser.close();
+    await luniteCloseBrowserResources({ browser, context });
     throw err;
   }
 }
@@ -268,15 +381,32 @@ async function extractPortalOptions(portalUrl, username, password) {
 let lunarActiveReviewSession = null;
 let luniteActiveBatchReviewSession = null;
 
+/*
+ * Territory: luniteCloseBrowserResources — Safely closes Playwright browser and context (including persistent context).
+ */
+async function luniteCloseBrowserResources({ browser = null, context = null } = {}) {
+  try {
+    if (context) {
+      await context.close();
+    }
+  } catch (_) {}
+  try {
+    if (browser && browser !== context) {
+      await browser.close();
+    }
+  } catch (_) {}
+}
+
 export async function lunarCloseReviewSession() {
   if (lunarActiveReviewSession) {
     try {
       if (lunarActiveReviewSession.timeoutId) {
         clearTimeout(lunarActiveReviewSession.timeoutId);
       }
-      if (lunarActiveReviewSession.browser) {
-        await lunarActiveReviewSession.browser.close();
-      }
+      await luniteCloseBrowserResources({
+        browser: lunarActiveReviewSession.browser,
+        context: lunarActiveReviewSession.context,
+      });
     } catch (_) {}
     lunarActiveReviewSession = null;
   }
@@ -291,9 +421,10 @@ export async function luniteCloseBatchReviewSession() {
       if (luniteActiveBatchReviewSession.timeoutId) {
         clearTimeout(luniteActiveBatchReviewSession.timeoutId);
       }
-      if (luniteActiveBatchReviewSession.browser) {
-        await luniteActiveBatchReviewSession.browser.close();
-      }
+      await luniteCloseBrowserResources({
+        browser: luniteActiveBatchReviewSession.browser,
+        context: luniteActiveBatchReviewSession.context,
+      });
     } catch (_) {}
     luniteActiveBatchReviewSession = null;
   }
@@ -301,9 +432,11 @@ export async function luniteCloseBatchReviewSession() {
 
 function getBrowserConfig(options = {}) {
   const isWindows = process.platform === "win32";
+  const baseArgs = options.headless ? ["--no-sandbox", "--disable-setuid-sandbox"] : ["--start-maximized"];
   const config = {
     headless: options.headless !== undefined ? options.headless : false,
-    args: ["--start-maximized"],
+    ignoreDefaultArgs: ["--enable-automation"],
+    args: luniteGetStealthLaunchArgs(baseArgs),
   };
 
   if (isWindows) {
@@ -314,14 +447,15 @@ function getBrowserConfig(options = {}) {
     config.executablePath = fs.existsSync("/usr/bin/chromium")
       ? "/usr/bin/chromium"
       : "/usr/bin/google-chrome";
-    config.args.push(
+    config.args = luniteGetStealthLaunchArgs([
+      ...baseArgs,
       "--ozone-platform-hint=auto",
       "--enable-features=UseOzonePlatform",
       "--ozone-platform=wayland",
       "--no-sandbox",
       "--disable-setuid-sandbox",
       "--disable-dev-shm-usage",
-    );
+    ]);
     config.env = {
       ...process.env,
       WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || "wayland-1",
@@ -337,19 +471,54 @@ function getBrowserConfig(options = {}) {
 }
 
 async function lunarLaunchBrowser(options = {}) {
+  const pwChromium = await luniteEnsurePlaywrightChromium();
   try {
     const config = getBrowserConfig(options);
-    return await chromium.launch(config);
+    return await pwChromium.launch(config);
   } catch (err) {
     if (!options.headless) {
       console.log(
         `[!] [Lunar] Headed browser launch failed (${err.message}). Retrying in headless mode for remote execution...`,
       );
       const fallbackConfig = getBrowserConfig({ ...options, headless: true });
-      return await chromium.launch(fallbackConfig);
+      return await pwChromium.launch(fallbackConfig);
     }
     throw err;
   }
+}
+
+/*
+ * Territory: luniteLaunchHumanBrowserSession — Launches stealth Playwright browser (persistent profile with clean ephemeral fallback).
+ */
+async function luniteLaunchHumanBrowserSession(options = {}) {
+  const pwChromium = await luniteEnsurePlaywrightChromium();
+  const contextOptions = luniteGetStealthContextOptions(options.contextOptions || {});
+  const usePersistent = options.usePersistentProfile !== false;
+  const profileDir = luniteGetDataPath(".lunar_browser_profile");
+
+  if (usePersistent) {
+    try {
+      const config = {
+        ...getBrowserConfig(options),
+        ...contextOptions,
+      };
+      const context = await pwChromium.launchPersistentContext(profileDir, config);
+      await luniteApplyStealthInitScript(context);
+      const existingPages = context.pages();
+      const page = existingPages.length > 0 ? existingPages[0] : await context.newPage();
+      return { browser: context.browser(), context, page, persistent: true };
+    } catch (err) {
+      console.log(
+        `[!] [Lunar] Persistent profile busy/unavailable (${err.message}). Using clean stealth context...`,
+      );
+    }
+  }
+
+  const browser = await lunarLaunchBrowser(options);
+  const context = await browser.newContext(contextOptions);
+  await luniteApplyStealthInitScript(context);
+  const page = await context.newPage();
+  return { browser, context, page, persistent: false };
 }
 
 function escapeHtml(str) {
@@ -648,6 +817,9 @@ export function lunar_getTodayDateString(date = new Date()) {
 
 export function lunar_getDocumentationEvidencePath(repoPath, date = new Date()) {
   const todayStr = lunar_getTodayDateString(date);
+  if (!repoPath || !fs.existsSync(repoPath)) {
+    return path.resolve(luniteGetEvidenceDir(), `changes-${todayStr}.png`);
+  }
   const docDir = path.resolve(repoPath, "documentation");
   if (!fs.existsSync(docDir)) {
     fs.mkdirSync(docDir, { recursive: true });
@@ -1597,20 +1769,7 @@ export async function analyzeSupportEvidenceImage({
     const matches = imageBase64.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
     rawBase64 = matches ? matches[2] : imageBase64;
     const buffer = Buffer.from(rawBase64, "base64");
-    const evidenceDir = path.resolve(process.cwd(), "evidence");
-    if (!fs.existsSync(evidenceDir)) {
-      try {
-        fs.mkdirSync(evidenceDir, { recursive: true });
-      } catch (_) {}
-    }
-    const ext =
-      fileName && path.extname(fileName) ? path.extname(fileName) : ".png";
-    const prefix = role === "programmer" ? "programmer_evidence" : "support_evidence";
-    targetPath = path.resolve(
-      evidenceDir,
-      `${prefix}_${Date.now()}${ext}`,
-    );
-    fs.writeFileSync(targetPath, buffer);
+    targetPath = luniteSaveEvidenceBuffer(buffer, { fileName, role });
     console.log(
       `[+] [Lunar] Saved ${role === "programmer" ? "Programmer" : "IT Support"} evidence image to: ${targetPath}`,
     );
@@ -1953,35 +2112,42 @@ export async function analyzeSupportEvidenceImage({
 }
 // ---------------------------------------------------------
 export async function generateGitDiffCard({
-  repoPath = process.cwd(),
+  repoPath = "",
   outPath = null,
   commits = [],
   today = null,
 } = {}) {
   const effectiveToday = today || lunar_getTodayDateString();
+  const hasValidRepo = Boolean(repoPath && fs.existsSync(repoPath));
   const finalOutPath =
-    outPath || lunar_getDocumentationEvidencePath(repoPath, effectiveToday ? new Date(effectiveToday) : new Date());
+    outPath || lunar_getDocumentationEvidencePath(hasValidRepo ? repoPath : "", effectiveToday ? new Date(effectiveToday) : new Date());
   console.log(
-    `[*] [Lunar] Generating blazing-fast Git Diff Evidence Card for "${repoPath}" (~300ms)...`,
+    `[*] [Lunar] Generating blazing-fast Git Diff Evidence Card for "${repoPath || "(no repo)"}" (~300ms)...`,
   );
   let branchName = "dev";
-  const repoName = path.basename(repoPath);
+  const repoName = hasValidRepo ? path.basename(repoPath) : "Si-Pangaduan";
 
-  const commitInfo = lunar_getMergedCommitInfo(repoPath, commits);
+  const commitInfo = hasValidRepo
+    ? lunar_getMergedCommitInfo(repoPath, commits)
+    : { commitHash: "HEAD", commitMsg: "Dokumentasi Manual", isMerged: false, count: 0, commits: [] };
   const hash = commitInfo.commitHash;
   const commitMsg = commitInfo.commitMsg;
   const isMerged = commitInfo.isMerged;
   const commitCount = commitInfo.count;
   const commitList = commitInfo.commits || [];
-  const gitDiff = commits && commits.length
-    ? lunar_getDiffForCommits(repoPath, commits)
-    : getEffectiveGitDiff(repoPath);
+  const gitDiff = hasValidRepo
+    ? (commits && commits.length
+      ? lunar_getDiffForCommits(repoPath, commits)
+      : getEffectiveGitDiff(repoPath))
+    : "";
 
-  try {
-    branchName = execSync("git rev-parse --abbrev-ref HEAD", { cwd: repoPath })
-      .toString()
-      .trim();
-  } catch (_) {}
+  if (hasValidRepo) {
+    try {
+      branchName = execSync("git rev-parse --abbrev-ref HEAD", { cwd: repoPath })
+        .toString()
+        .trim();
+    } catch (_) {}
+  }
 
   const parsedFiles = parseDiffForCard(gitDiff, isMerged ? 6 : 4, isMerged ? 10 : 8);
 
@@ -2079,35 +2245,49 @@ export async function generateGitDiffCard({
     </body>
     </html>`;
 
-  const isWindows = process.platform === "win32";
-  const browser = await chromium.launch({
-    executablePath: isWindows
-      ? undefined
-      : fs.existsSync("/usr/bin/chromium")
-        ? "/usr/bin/chromium"
-        : undefined,
-    channel: isWindows ? "chrome" : undefined,
-    headless: true,
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
-  });
+  if (lunitePortalBridge && typeof lunitePortalBridge.renderHtmlToPng === "function") {
+    await lunitePortalBridge.renderHtmlToPng({
+      html,
+      outPath: finalOutPath,
+      selector: ".card",
+      width: 1040,
+      height: 700,
+    });
+  } else {
+    const pwChromium = await luniteEnsurePlaywrightChromium();
+    const isWindows = process.platform === "win32";
+    const browser = await pwChromium.launch({
+      executablePath: isWindows
+        ? undefined
+        : fs.existsSync("/usr/bin/chromium")
+          ? "/usr/bin/chromium"
+          : undefined,
+      channel: isWindows ? "chrome" : undefined,
+      headless: true,
+      args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    });
 
-  const page = await browser.newPage({
-    viewport: { width: 1040, height: 700 },
-  });
-  await page.setContent(html);
-  const card = page.locator(".card");
-  await card.screenshot({ path: finalOutPath });
+    const page = await browser.newPage({
+      viewport: { width: 1040, height: 700 },
+    });
+    await page.setContent(html);
+    const card = page.locator(".card");
+    await card.screenshot({ path: finalOutPath });
+    await browser.close();
+  }
+
   try {
-    const fallbackPath = path.resolve(__dirname, "git_diff_evidence.png");
+    const fallbackPath = path.resolve(luniteGetEvidenceDir(), "git_diff_evidence.png");
     if (path.resolve(finalOutPath) !== fallbackPath) {
       fs.copyFileSync(finalOutPath, fallbackPath);
     }
-    const repoFallback = path.resolve(repoPath, "git_diff_evidence.png");
-    if (path.resolve(finalOutPath) !== repoFallback) {
-      fs.copyFileSync(finalOutPath, repoFallback);
+    if (repoPath && fs.existsSync(repoPath)) {
+      const repoFallback = path.resolve(repoPath, "git_diff_evidence.png");
+      if (path.resolve(finalOutPath) !== repoFallback) {
+        fs.copyFileSync(finalOutPath, repoFallback);
+      }
     }
   } catch (_) {}
-  await browser.close();
 
   console.log(
     `[+] [Lunar] Git Diff Evidence Card rendered successfully: ${finalOutPath}`,
@@ -2124,8 +2304,9 @@ async function captureRemedisEvidence(
   console.log(
     `[*] [Lunar] Capturing live evidence for "${targetModule}" on port 5500...`,
   );
+  const pwChromium = await luniteEnsurePlaywrightChromium();
   const isWindows = process.platform === "win32";
-  const browser = await chromium.launch({
+  const browser = await pwChromium.launch({
     executablePath: isWindows
       ? undefined
       : fs.existsSync("/usr/bin/chromium")
@@ -2256,42 +2437,125 @@ export function luniteComputeTicketTimestamps({
 }
 
 /*
- * Territory: luniteCreateAuthenticatedPortalPage — Launches browser and authenticates once to Si-Pangaduan.
+ * Territory: luniteClassifyPortalAuthUrl — Classifies portal URL path as 'dashboard', 'login', or 'unknown'.
+ */
+export function luniteClassifyPortalAuthUrl(rawUrl = "") {
+  try {
+    const pathname = new URL(String(rawUrl)).pathname.toLowerCase();
+    if (pathname.includes("/login")) return "login";
+    if (pathname.includes("/dashboard")) return "dashboard";
+    return "unknown";
+  } catch (_) {
+    const lower = String(rawUrl || "").toLowerCase();
+    if (lower.includes("/login")) return "login";
+    if (lower.includes("/dashboard")) return "dashboard";
+    return "unknown";
+  }
+}
+
+/*
+ * Territory: luniteEnsurePortalAuthenticated — Navigates to portalUrl and logs in only when at /login (skipping when at /Dashboard).
+ */
+async function luniteEnsurePortalAuthenticated(
+  page,
+  { portalUrl, portalUsername, portalPassword, humanProfile } = {},
+) {
+  console.log(`[*] [Lunar] Opening Si-Pangaduan (${portalUrl})...`);
+  await page.goto(portalUrl, { waitUntil: "networkidle", timeout: 15000 });
+
+  const currentUrl = page.url();
+  const routeKind = luniteClassifyPortalAuthUrl(currentUrl);
+
+  if (routeKind === "dashboard") {
+    console.log(
+      `[+] [Lunar] Session already active at Dashboard (${currentUrl}). Skipping login.`,
+    );
+    await luniteHumanDelay(
+      page,
+      300 * humanProfile.scale,
+      700 * humanProfile.scale,
+      humanProfile,
+    );
+    return { skippedLogin: true, currentUrl };
+  }
+
+  let hasLoginForm = routeKind === "login";
+  if (!hasLoginForm) {
+    const userField = page.locator("#username").first();
+    hasLoginForm =
+      (await userField.count()) > 0 &&
+      (await userField.isVisible().catch(() => false));
+  }
+
+  if (!hasLoginForm) {
+    console.log(
+      `[+] [Lunar] No login prompt detected (${currentUrl}). Skipping login.`,
+    );
+    await luniteHumanDelay(
+      page,
+      300 * humanProfile.scale,
+      700 * humanProfile.scale,
+      humanProfile,
+    );
+    return { skippedLogin: true, currentUrl };
+  }
+
+  console.log(
+    `[*] [Lunar] Login page detected (${currentUrl}). Authenticating as "${portalUsername}"...`,
+  );
+  await page.waitForSelector("#username", { timeout: 10000 });
+  await luniteHumanDelay(page, humanProfile.readPauseMinMs, humanProfile.readPauseMaxMs, humanProfile);
+
+  await luniteHumanType(page, "#username", portalUsername, { profile: humanProfile });
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
+  await luniteHumanType(page, "#password", portalPassword, { profile: humanProfile });
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
+
+  await Promise.allSettled([
+    page.waitForNavigation({ waitUntil: "networkidle", timeout: 15000 }),
+    luniteHumanClick(page, "#btnLogin", { profile: humanProfile }),
+  ]);
+
+  await luniteHumanDelay(
+    page,
+    900 * Math.max(0.25, humanProfile.scale),
+    1650 * Math.max(0.25, humanProfile.scale),
+    humanProfile,
+  );
+  return { skippedLogin: false, currentUrl: page.url() };
+}
+
+/*
+ * Territory: luniteCreateAuthenticatedPortalPage — Launches stealth browser and authenticates with human-like pacing when needed.
  */
 async function luniteCreateAuthenticatedPortalPage({
   portalUrl,
   portalUsername,
   portalPassword,
+  humanBehavior = true,
+  humanSpeed = "natural",
+  usePersistentProfile = true,
 } = {}) {
-  console.log("[*] [Lunar] Launching live desktop browser...");
-  const browser = await lunarLaunchBrowser();
-  const context = await browser.newContext({
-    viewport: { width: 1600, height: 1000 },
-    deviceScaleFactor: 1.25,
+  console.log("[*] [Lunar] Launching live desktop browser (Human Behavior Mode)...");
+  const humanProfile = luniteResolveHumanProfile({ humanBehavior, humanSpeed });
+  const { browser, context, page } = await luniteLaunchHumanBrowserSession({
+    usePersistentProfile,
   });
-  const page = await context.newPage();
 
-  console.log(
-    `[*] [Lunar] Authenticating to Si-Pangaduan as "${portalUsername}" (${portalUrl})...`,
-  );
-  await page.goto(portalUrl, { waitUntil: "networkidle", timeout: 15000 });
-  await page.waitForSelector("#username", { timeout: 10000 });
-  await page.fill("#username", portalUsername);
-  await page.fill("#password", portalPassword);
+  await luniteEnsurePortalAuthenticated(page, {
+    portalUrl,
+    portalUsername,
+    portalPassword,
+    humanProfile,
+  });
 
-  await Promise.allSettled([
-    page.waitForNavigation({ waitUntil: "networkidle", timeout: 10000 }),
-    page.click("#btnLogin"),
-  ]);
-
-  await page.waitForTimeout(1500);
-  return { browser, context, page };
+  return { browser, context, page, humanProfile };
 }
 
 /*
  * Territory: lunitePrepareTicketPayload — Resolves defaults, AI programmer notes/diff card if needed, and formatted HTML.
  */
-async function lunitePrepareTicketPayload(ticket = {}, settings = {}) {
+export async function lunitePrepareTicketPayload(ticket = {}, settings = {}) {
   const role = ticket.role || "programmer";
   const namaPengadu = ticket.namaPengadu || CURRENT_USER;
   const effectivePetugas =
@@ -2301,7 +2565,8 @@ async function lunitePrepareTicketPayload(ticket = {}, settings = {}) {
   const statusValue = String(ticket.statusValue || "1") === "2" ? "2" : "1";
   const dilanjutkanValue = statusValue === "2" ? (ticket.dilanjutkanValue || "") : "";
   const noRm = ticket.noRm || "-";
-  const repoPath = ticket.repoPath || process.cwd();
+  const repoPath = ticket.repoPath || "";
+  const hasValidRepo = Boolean(repoPath && fs.existsSync(repoPath));
   const effectiveAiMode = ticket.aiMode || settings.aiMode || "gemini_fallback";
   const effectiveLocalModel = ticket.ollamaModel || settings.localModel || "qwen2.5-coder:7b";
 
@@ -2311,7 +2576,7 @@ async function lunitePrepareTicketPayload(ticket = {}, settings = {}) {
   if (role === "programmer") {
     let gitLog = "";
     let gitDiff = "";
-    if (!rawIsiKomplain || !finalScreenshot) {
+    if ((!rawIsiKomplain || !finalScreenshot) && hasValidRepo) {
       try {
         gitLog = execSync('git log -1 --pretty=format:"%h - %s"', { cwd: repoPath })
           .toString()
@@ -2400,68 +2665,54 @@ Rincian Perubahan:
     finalScreenshot,
     waktuPenerimaan: timestamps.waktuPenerimaan,
     waktuPenyelesaian: timestamps.waktuPenyelesaian,
+    humanBehavior: ticket.humanBehavior !== undefined ? ticket.humanBehavior : settings.humanBehavior !== false,
+    humanSpeed: ticket.humanSpeed || settings.humanSpeed || "natural",
   };
 }
 
 /*
- * Territory: lunitePopulatePortalFormOnPage — Navigates to formulir_pengaduan and fills all Si-Pangaduan fields on an active Playwright page.
+ * Territory: lunitePopulatePortalFormOnPage — Navigates to formulir_pengaduan and fills all Si-Pangaduan fields with human-like pacing.
  */
-async function lunitePopulatePortalFormOnPage(page, finalPortalUrl, preparedTicket) {
+async function lunitePopulatePortalFormOnPage(page, finalPortalUrl, preparedTicket, options = {}) {
+  const humanProfile = options.profile || luniteResolveHumanProfile(preparedTicket);
   const formUrl = new URL("pangaduan/formulir_pengaduan", finalPortalUrl).href;
   console.log(`[*] [Lunar] Navigating to Formulir Pengaduan (${formUrl})...`);
   await page.goto(formUrl, { waitUntil: "networkidle" });
-  await page.waitForTimeout(1600);
+  await page.waitForSelector("#vb7a", { timeout: 10000 }).catch(() => {});
+  await luniteHumanDelay(page, humanProfile.readPauseMinMs, humanProfile.readPauseMaxMs, humanProfile);
 
   console.log(`[*] [Lunar] Setting Nama Pengadu (Pelapor): "${preparedTicket.namaPengadu}"...`);
-  await page.fill("#vb7a", preparedTicket.namaPengadu);
+  await luniteHumanType(page, "#vb7a", preparedTicket.namaPengadu, { profile: humanProfile });
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
 
   console.log(
     `[*] [Lunar] Selecting Yang Mengerjakan / Petugas IT (value: "${preparedTicket.petugasValue}")...`,
   );
-  await page.evaluate((val) => {
-    const select = document.getElementById("profesix");
-    if (select) {
-      let targetVal = String(val);
-      const opts = Array.from(select.options);
-      const matchByVal = opts.find((o) => o.value === targetVal);
-      if (!matchByVal) {
-        const matchByText = opts.find((o) =>
-          o.text.toLowerCase().includes(targetVal.toLowerCase()),
-        );
-        if (matchByText) targetVal = matchByText.value;
-      }
-      select.value = targetVal;
-      if (window.$) $(select).val(targetVal).trigger("change");
-      else select.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  }, preparedTicket.petugasValue);
+  await luniteHumanSelectOption(page, "#profesix", preparedTicket.petugasValue, { profile: humanProfile });
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
 
   console.log(`[*] [Lunar] Selecting Dari Unit (value: ${preparedTicket.unitValue})...`);
-  await page.evaluate((val) => {
-    const select = document.getElementById("id_bagian_api");
-    if (select) {
-      select.value = val;
-      if (window.$) $(select).val(val).trigger("change");
-      else select.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  }, preparedTicket.unitValue);
+  await luniteHumanSelectOption(page, "#id_bagian_api", preparedTicket.unitValue, { profile: humanProfile });
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
 
-  console.log("[*] [Lunar] Injecting Isi Komplain (clean formatting, no **)...");
-  await page.evaluate((html) => {
-    if (window.$ && $("#summernote1").length && $.fn.summernote) {
-      $("#summernote1").summernote("code", html);
-    } else {
-      const ed = document.querySelector(".note-editable");
-      if (ed) ed.innerHTML = html;
-    }
-  }, preparedTicket.cleanKomplainHtml);
+  console.log("[*] [Lunar] Typing/Inserting Isi Komplain (clean formatting, no **)...");
+  await luniteHumanFillSummernote(
+    page,
+    preparedTicket.cleanKomplainHtml,
+    preparedTicket.rawIsiKomplain,
+    { profile: humanProfile },
+  );
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
 
   if (preparedTicket.finalScreenshot && fs.existsSync(preparedTicket.finalScreenshot)) {
     console.log(`[*] [Lunar] Attaching evidence image: ${preparedTicket.finalScreenshot}...`);
     const fileInput = page.locator("#filex");
     if ((await fileInput.count()) > 0) {
+      await fileInput.scrollIntoViewIfNeeded().catch(() => {});
+      await luniteHumanDelay(page, 180 * humanProfile.scale, 380 * humanProfile.scale, humanProfile);
       await fileInput.setInputFiles(preparedTicket.finalScreenshot);
       console.log("[+] [Lunar] Evidence attached successfully.");
+      await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
     }
   } else {
     console.log("[*] [Lunar] No image attached (optional).");
@@ -2470,98 +2721,62 @@ async function lunitePopulatePortalFormOnPage(page, finalPortalUrl, preparedTick
   console.log(
     `[*] [Lunar] Selecting Jenis Aduan (value: ${preparedTicket.jenisAduanValue})...`,
   );
-  await page.evaluate((val) => {
-    const select = document.getElementById("jenis_aduan");
-    if (select) {
-      select.value = val;
-      if (window.$) $(select).val(val).trigger("change");
-      else select.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  }, preparedTicket.jenisAduanValue);
+  await luniteHumanSelectOption(page, "#jenis_aduan", preparedTicket.jenisAduanValue, { profile: humanProfile });
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
 
   console.log(`[*] [Lunar] Setting NO RM: "${preparedTicket.noRm}"...`);
-  await page.fill("#vb7b", preparedTicket.noRm);
+  await luniteHumanType(page, "#vb7b", preparedTicket.noRm, { profile: humanProfile });
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
 
   console.log(
     `[*] [Lunar] Setting Status (value: ${preparedTicket.statusValue}) & Di Lanjutkan (value: "${preparedTicket.dilanjutkanValue || "-"}")...`,
   );
-  await page.evaluate(
-    ({ statusVal, dilanjutkanVal }) => {
-      const statusSel = document.getElementById("status");
-      if (statusSel) {
-        statusSel.value = statusVal;
-        if (window.$) $(statusSel).val(statusVal).trigger("change");
-        else statusSel.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-      if (typeof window.changeHiddenInput === "function") {
-        try {
-          window.changeHiddenInput();
-        } catch (_) {}
-      }
+  const targetStatus = preparedTicket.statusValue || "1";
+  await luniteHumanSelectOption(page, "#status", targetStatus, { profile: humanProfile });
+  await page.evaluate(() => {
+    if (typeof window.changeHiddenInput === "function") {
+      try {
+        window.changeHiddenInput();
+      } catch (_) {}
+    }
+  });
+  await luniteHumanDelay(page, 180 * humanProfile.scale, 380 * humanProfile.scale, humanProfile);
 
+  if (targetStatus === "2") {
+    await page.evaluate(() => {
+      const profesiSel = document.getElementById("profesi");
+      if (profesiSel) profesiSel.disabled = false;
+    });
+    if (preparedTicket.dilanjutkanValue) {
+      await luniteHumanSelectOption(page, "#profesi", preparedTicket.dilanjutkanValue, {
+        profile: humanProfile,
+      });
+    }
+  } else {
+    await page.evaluate(() => {
       const profesiSel = document.getElementById("profesi");
       if (profesiSel) {
-        if (statusVal === "2") {
-          profesiSel.disabled = false;
-          if (dilanjutkanVal) {
-            let targetVal = String(dilanjutkanVal);
-            const opts = Array.from(profesiSel.options);
-            const matchByVal = opts.find((o) => o.value === targetVal);
-            if (!matchByVal) {
-              const matchByText = opts.find((o) =>
-                o.text.toLowerCase().includes(targetVal.toLowerCase()),
-              );
-              if (matchByText) targetVal = matchByText.value;
-            }
-            profesiSel.value = targetVal;
-            if (window.$) $(profesiSel).val(targetVal).trigger("change");
-            else profesiSel.dispatchEvent(new Event("change", { bubbles: true }));
-          }
-        } else {
-          profesiSel.value = "";
-          profesiSel.disabled = true;
-          if (window.$) $(profesiSel).val("").trigger("change");
-          else profesiSel.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+        profesiSel.value = "";
+        profesiSel.disabled = true;
+        if (window.$) $(profesiSel).val("").trigger("change");
+        else profesiSel.dispatchEvent(new Event("change", { bubbles: true }));
       }
-    },
-    {
-      statusVal: preparedTicket.statusValue || "1",
-      dilanjutkanVal: preparedTicket.dilanjutkanValue || "",
-    },
-  );
+    });
+  }
+  await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
 
   console.log(
     `[*] [Lunar] Timestamps: Penerimaan=${preparedTicket.waktuPenerimaan}, Penyelesaian=${preparedTicket.waktuPenyelesaian}`,
   );
-  await page.evaluate(
-    ({ penDate, selDate }) => {
-      const setDrp = (sel, dateStr) => {
-        const el = $(sel);
-        const drp = el.data("daterangepicker");
-        if (drp) {
-          drp.setStartDate(dateStr);
-          drp.setEndDate(dateStr);
-          el.val(
-            drp.startDate.format(
-              drp.locale ? drp.locale.format : "YYYY-MM-DD  HH:mm",
-            ),
-          );
-          drp.hide();
-          el.trigger("change");
-        }
-      };
-      setDrp("#reservation3", penDate);
-      setDrp("#reservation31", selDate);
-      $(".daterangepicker").hide();
-    },
-    {
-      penDate: preparedTicket.waktuPenerimaan,
-      selDate: preparedTicket.waktuPenyelesaian,
-    },
-  );
+  await luniteHumanSetDateRangePicker(page, "#reservation3", preparedTicket.waktuPenerimaan, {
+    profile: humanProfile,
+  });
+  await luniteHumanDelay(page, 160 * humanProfile.scale, 360 * humanProfile.scale, humanProfile);
+  await luniteHumanSetDateRangePicker(page, "#reservation31", preparedTicket.waktuPenyelesaian, {
+    profile: humanProfile,
+  });
 
-  await page.waitForTimeout(900);
+  await luniteHumanDelay(page, 450 * Math.max(0.25, humanProfile.scale), 900 * Math.max(0.25, humanProfile.scale), humanProfile);
 }
 
 /*
@@ -2662,12 +2877,14 @@ async function luniteCreatePortalValidationError(page, message) {
 }
 
 /*
- * Territory: luniteClickSaveAndConfirmOnPage — Clicks #btn_save and confirms SweetAlert2 modal on active page.
+ * Territory: luniteClickSaveAndConfirmOnPage — Clicks #btn_save and confirms SweetAlert2 modal with human-like pacing.
  */
-async function luniteClickSaveAndConfirmOnPage(page) {
+async function luniteClickSaveAndConfirmOnPage(page, options = {}) {
+  const humanProfile = options.profile || luniteResolveHumanProfile(getEffectiveSettings());
   console.log('[*] [Lunar] Clicking "Simpan" (#btn_save)...');
   await page.waitForSelector("#btn_save", { state: "visible", timeout: 8000 });
-  await page.click("#btn_save");
+  await luniteHumanDelay(page, 240 * humanProfile.scale, 520 * humanProfile.scale, humanProfile);
+  await luniteHumanClick(page, "#btn_save", { profile: humanProfile });
 
   console.log('[*] [Lunar] Waiting for SweetAlert confirmation ("Ya")...');
   try {
@@ -2682,9 +2899,13 @@ async function luniteClickSaveAndConfirmOnPage(page) {
     }
     if (confirmBtn) {
       console.log('[*] [Lunar] Clicking SweetAlert confirmation "Ya"...');
-      await page.waitForTimeout(300);
+      await luniteHumanDelay(page, 380 * Math.max(0.25, humanProfile.scale), 850 * Math.max(0.25, humanProfile.scale), humanProfile);
       try {
-        await confirmBtn.click({ force: true });
+        await luniteHumanClick(
+          page,
+          page.locator('button.swal2-confirm:has-text("Ya"), button.swal2-confirm, .swal2-actions button:has-text("Ya")').first(),
+          { profile: humanProfile, force: true },
+        );
       } catch (_) {
         await page.evaluate(() => {
           const btn = document.querySelector("button.swal2-confirm");
@@ -2755,9 +2976,10 @@ async function luniteClickSaveAndConfirmOnPage(page) {
 }
 
 /*
- * Territory: luniteFillCaptchaAndSubmitOnPage — Applies human-entered #captcha_code when required and triggers submission.
+ * Territory: luniteFillCaptchaAndSubmitOnPage — Applies human-entered #captcha_code when required and triggers human-paced submission.
  */
-async function luniteFillCaptchaAndSubmitOnPage(page, captchaCode = "") {
+async function luniteFillCaptchaAndSubmitOnPage(page, captchaCode = "", options = {}) {
+  const humanProfile = options.profile || luniteResolveHumanProfile(getEffectiveSettings());
   const hasCaptchaInput = (await page.locator("#captcha_code").count()) > 0;
   if (hasCaptchaInput) {
     const cleanCode = String(captchaCode || "").trim().toUpperCase();
@@ -2768,17 +2990,18 @@ async function luniteFillCaptchaAndSubmitOnPage(page, captchaCode = "") {
       );
     }
     console.log("[*] [Lunar] Filling user-entered #captcha_code on active page...");
-    await page.fill("#captcha_code", cleanCode);
+    await luniteHumanType(page, "#captcha_code", cleanCode, { profile: humanProfile });
     await page.evaluate((val) => {
       const input = document.getElementById("captcha_code");
       if (input) {
-        input.value = val;
+        if (input.value !== val) input.value = val;
         input.dispatchEvent(new Event("input", { bubbles: true }));
         input.dispatchEvent(new Event("change", { bubbles: true }));
       }
     }, cleanCode);
+    await luniteHumanDelay(page, humanProfile.fieldPauseMinMs, humanProfile.fieldPauseMaxMs, humanProfile);
   }
-  await luniteClickSaveAndConfirmOnPage(page);
+  await luniteClickSaveAndConfirmOnPage(page, { profile: humanProfile });
 }
 
 /*
@@ -2972,22 +3195,25 @@ export async function runDocumentationIT({
     settings,
   );
 
-  const { browser, context, page } = await luniteCreateAuthenticatedPortalPage({
+  const { browser, context, page, humanProfile } = await luniteCreateAuthenticatedPortalPage({
     portalUrl: finalPortalUrl,
     portalUsername: finalUsername,
     portalPassword: finalPassword,
+    humanBehavior: settings.humanBehavior,
+    humanSpeed: settings.humanSpeed,
+    usePersistentProfile: settings.usePersistentProfile,
   });
 
-  await lunitePopulatePortalFormOnPage(page, finalPortalUrl, preparedTicket);
+  await lunitePopulatePortalFormOnPage(page, finalPortalUrl, preparedTicket, {
+    profile: humanProfile,
+  });
 
   if (clickSimpan) {
-    await luniteClickSaveAndConfirmOnPage(page);
+    await luniteClickSaveAndConfirmOnPage(page, { profile: humanProfile });
     console.log(
       "[+] [Lunar] Form successfully submitted and confirmed with SweetAlert2!",
     );
-    try {
-      await browser.close();
-    } catch (_) {}
+    await luniteCloseBrowserResources({ browser, context });
     return {
       success: true,
       submitted: true,
@@ -3129,10 +3355,13 @@ export async function luniteRunBatchDocumentationIT({
     });
   }
 
-  const { browser, context, page } = await luniteCreateAuthenticatedPortalPage({
+  const { browser, context, page, humanProfile } = await luniteCreateAuthenticatedPortalPage({
     portalUrl: finalPortalUrl,
     portalUsername: finalUsername,
     portalPassword: finalPassword,
+    humanBehavior: settings.humanBehavior,
+    humanSpeed: settings.humanSpeed,
+    usePersistentProfile: settings.usePersistentProfile,
   });
 
   if (clickSimpan) {
@@ -3141,8 +3370,10 @@ export async function luniteRunBatchDocumentationIT({
       const entry = preparedItems[i];
       console.log(`[*] [Lunar Batch] Submitting item ${i + 1}/${preparedItems.length}: ${entry.title}`);
       try {
-        await lunitePopulatePortalFormOnPage(page, finalPortalUrl, entry.prepared);
-        await luniteClickSaveAndConfirmOnPage(page);
+        await lunitePopulatePortalFormOnPage(page, finalPortalUrl, entry.prepared, {
+          profile: humanProfile,
+        });
+        await luniteClickSaveAndConfirmOnPage(page, { profile: humanProfile });
         results.push({
           index: i,
           id: entry.id,
@@ -3170,11 +3401,17 @@ export async function luniteRunBatchDocumentationIT({
           error: err.message,
         });
       }
+      if (i < preparedItems.length - 1) {
+        await luniteHumanDelay(
+          page,
+          humanProfile.batchCooldownMinMs,
+          humanProfile.batchCooldownMaxMs,
+          humanProfile,
+        );
+      }
     }
 
-    try {
-      await browser.close();
-    } catch (_) {}
+    await luniteCloseBrowserResources({ browser, context });
 
     const succeeded = results.filter((r) => r.success).length;
     const failed = results.length - succeeded;
@@ -3193,7 +3430,9 @@ export async function luniteRunBatchDocumentationIT({
     for (let i = 0; i < preparedItems.length; i++) {
       const entry = preparedItems[i];
       console.log(`[*] [Lunar Batch Review] Capturing preview ${i + 1}/${preparedItems.length}: ${entry.title}`);
-      await lunitePopulatePortalFormOnPage(page, finalPortalUrl, entry.prepared);
+      await lunitePopulatePortalFormOnPage(page, finalPortalUrl, entry.prepared, {
+        profile: humanProfile,
+      });
       const screenshotBase64 = await luniteCaptureCleanFormScreenshot(page);
       previews.push({
         index: i,
@@ -3216,7 +3455,9 @@ export async function luniteRunBatchDocumentationIT({
 
     if (preparedItems.length > 1) {
       console.log(`[*] [Lunar Batch Review] Aligning live page to item 1/${preparedItems.length} for CAPTCHA verification...`);
-      await lunitePopulatePortalFormOnPage(page, finalPortalUrl, preparedItems[0].prepared);
+      await lunitePopulatePortalFormOnPage(page, finalPortalUrl, preparedItems[0].prepared, {
+        profile: humanProfile,
+      });
       previews[0].screenshotBase64 = await luniteCaptureCleanFormScreenshot(page);
     }
     const initialCaptchaState = await luniteCaptureReviewCaptchaOnPage(page);
@@ -3274,6 +3515,7 @@ export async function luniteConfirmBatchReviewSubmit({ captchaCode = "" } = {}) 
 
   const currentIndex = luniteActiveBatchReviewSession.currentIndex || 0;
   const hasCaptchaOnPage = (await page.locator("#captcha_code").count()) > 0;
+  const humanProfile = luniteResolveHumanProfile(getEffectiveSettings());
 
   if (hasCaptchaOnPage) {
     const entry = preparedItems[currentIndex];
@@ -3284,7 +3526,7 @@ export async function luniteConfirmBatchReviewSubmit({ captchaCode = "" } = {}) 
 
     console.log(`[*] [Lunar Batch Confirm] Submitting item ${currentIndex + 1}/${preparedItems.length}: ${entry.title}`);
     try {
-      await luniteFillCaptchaAndSubmitOnPage(page, captchaCode);
+      await luniteFillCaptchaAndSubmitOnPage(page, captchaCode, { profile: humanProfile });
     } catch (err) {
       if (err.isPortalValidationError && luniteActiveBatchReviewSession && !page.isClosed()) {
         luniteActiveBatchReviewSession.timeoutId = setTimeout(() => {
@@ -3307,7 +3549,9 @@ export async function luniteConfirmBatchReviewSubmit({ captchaCode = "" } = {}) 
       luniteActiveBatchReviewSession.currentIndex = nextIndex;
       const nextEntry = preparedItems[nextIndex];
       console.log(`[*] [Lunar Batch Confirm] Preparing next item ${nextIndex + 1}/${preparedItems.length}: ${nextEntry.title}`);
-      await lunitePopulatePortalFormOnPage(page, finalPortalUrl, nextEntry.prepared);
+      await lunitePopulatePortalFormOnPage(page, finalPortalUrl, nextEntry.prepared, {
+        profile: humanProfile,
+      });
       const nextScreenshotBase64 = await luniteCaptureCleanFormScreenshot(page);
       const nextCaptchaState = await luniteCaptureReviewCaptchaOnPage(page);
 
@@ -3351,8 +3595,10 @@ export async function luniteConfirmBatchReviewSubmit({ captchaCode = "" } = {}) 
     const entry = preparedItems[i];
     console.log(`[*] [Lunar Batch Confirm] Submitting item ${i + 1}/${preparedItems.length}: ${entry.title}`);
     try {
-      await lunitePopulatePortalFormOnPage(page, finalPortalUrl, entry.prepared);
-      await luniteClickSaveAndConfirmOnPage(page);
+      await lunitePopulatePortalFormOnPage(page, finalPortalUrl, entry.prepared, {
+        profile: humanProfile,
+      });
+      await luniteClickSaveAndConfirmOnPage(page, { profile: humanProfile });
       results.push({
         index: i,
         id: entry.id,
@@ -3368,6 +3614,14 @@ export async function luniteConfirmBatchReviewSubmit({ captchaCode = "" } = {}) 
         success: false,
         error: err.message,
       });
+    }
+    if (i < preparedItems.length - 1) {
+      await luniteHumanDelay(
+        page,
+        humanProfile.batchCooldownMinMs,
+        humanProfile.batchCooldownMaxMs,
+        humanProfile,
+      );
     }
   }
 
@@ -3388,6 +3642,7 @@ export async function luniteConfirmBatchReviewSubmit({ captchaCode = "" } = {}) 
 }
 
 function discoverSiblingProjects(basePath) {
+  if (!basePath || !fs.existsSync(basePath)) return [];
   const parentDir = path.dirname(basePath);
   const projects = [];
   try {
@@ -3422,15 +3677,25 @@ function discoverSiblingProjects(basePath) {
 // ---------------------------------------------------------
 export function startDocumentationServer({
   port = 3721,
-  repoPath = process.cwd(),
+  host = "0.0.0.0",
+  repoPath = "",
+  dataDir = null,
+  openBrowser = true,
+  portalBridge = null,
 } = {}) {
-  let currentRepoPath = repoPath;
+  luniteConfigureRuntime({ dataDir, portalBridge });
+
   const initialSettings = loadSettings();
+  let currentRepoPath = "";
   if (
     initialSettings.activeRepoPath &&
     fs.existsSync(initialSettings.activeRepoPath)
   ) {
     currentRepoPath = initialSettings.activeRepoPath;
+  } else if (repoPath && fs.existsSync(repoPath)) {
+    currentRepoPath = repoPath;
+  } else if (fs.existsSync(path.join(process.cwd(), ".git"))) {
+    currentRepoPath = process.cwd();
   }
 
   // 🌙 Lunar Live-Reload SSE Stream & File Watchers
@@ -3453,33 +3718,32 @@ export function startDocumentationServer({
     }, 150);
   };
 
-  // Watch only UI static assets so runtime JSON saves (settings, templates, options)
-  // update in-place without forcing a full HTML page reload.
-  const lunarWatchTargets = [
-    path.resolve(__dirname, "ui"),
-  ];
-
+  // Watch only UI static assets in non-packaged dev mode
   const lunarFileWatchers = [];
-  for (const lunarTarget of lunarWatchTargets) {
-    if (fs.existsSync(lunarTarget)) {
-      try {
-        const lunarWatcher = fs.watch(
-          lunarTarget,
-          { recursive: true },
-          (lunarEventType, lunarFilename) => {
-            if (
-              lunarFilename &&
-              (lunarFilename.endsWith("~") ||
-                lunarFilename.endsWith(".tmp") ||
-                lunarFilename.startsWith("."))
-            ) {
-              return;
+  const isAsarPackaged = __dirname.includes(".asar");
+  if (!isAsarPackaged && openBrowser) {
+    const lunarWatchTargets = [path.resolve(__dirname, "ui")];
+    for (const lunarTarget of lunarWatchTargets) {
+      if (fs.existsSync(lunarTarget)) {
+        try {
+          const lunarWatcher = fs.watch(
+            lunarTarget,
+            { recursive: true },
+            (lunarEventType, lunarFilename) => {
+              if (
+                lunarFilename &&
+                (lunarFilename.endsWith("~") ||
+                  lunarFilename.endsWith(".tmp") ||
+                  lunarFilename.startsWith("."))
+              ) {
+                return;
+              }
+              lunarBroadcastReload();
             }
-            lunarBroadcastReload();
-          }
-        );
-        lunarFileWatchers.push(lunarWatcher);
-      } catch (_) {}
+          );
+          lunarFileWatchers.push(lunarWatcher);
+        } catch (_) {}
+      }
     }
   }
 
@@ -3548,34 +3812,37 @@ export function startDocumentationServer({
         currentRepoPath = reqRepo;
       }
 
+      const hasValidRepo = Boolean(currentRepoPath && fs.existsSync(currentRepoPath));
       let commitInfo = null;
-      try {
-        const gitLog = execSync('git log -1 --pretty=format:"%h - %s"', {
-          cwd: currentRepoPath,
-        })
-          .toString()
-          .trim();
-        const [hash, ...msgParts] = gitLog.split(" - ");
-        commitInfo = { hash, msg: msgParts.join(" - ") };
-      } catch (_) {}
+      if (hasValidRepo) {
+        try {
+          const gitLog = execSync('git log -1 --pretty=format:"%h - %s"', {
+            cwd: currentRepoPath,
+          })
+            .toString()
+            .trim();
+          const [hash, ...msgParts] = gitLog.split(" - ");
+          commitInfo = { hash, msg: msgParts.join(" - ") };
+        } catch (_) {}
+      }
 
       const settings = getEffectiveSettings();
       const options = loadPortalOptions();
       const templates = loadItTemplates();
-      const discoveredProjects = discoverSiblingProjects(currentRepoPath);
-      const recentCommits = lunar_getRecentCommits(currentRepoPath, 25);
+      const discoveredProjects = hasValidRepo ? discoverSiblingProjects(currentRepoPath) : [];
+      const recentCommits = hasValidRepo ? lunar_getRecentCommits(currentRepoPath, 25) : [];
       const today = lunar_getTodayDateString();
 
       sendJson({
         user: CURRENT_USER,
         platform: process.platform,
         repoPath: currentRepoPath,
-        repoName: path.basename(currentRepoPath),
+        repoName: hasValidRepo ? path.basename(currentRepoPath) : "Belum Pilih Project",
         commit: commitInfo,
         recentCommits,
         today,
         discoveredProjects,
-        recentProjects: settings.recentProjects || [currentRepoPath],
+        recentProjects: settings.recentProjects || (hasValidRepo ? [currentRepoPath] : []),
         settings,
         options,
         templates,
@@ -3827,19 +4094,26 @@ export function startDocumentationServer({
       const targetRepo = url.searchParams.get("repoPath") || currentRepoPath;
       const todayStr = url.searchParams.get("today") || lunar_getTodayDateString();
       const customFile = url.searchParams.get("file");
-      const docImgPath = customFile
-        ? path.resolve(targetRepo, "documentation", customFile)
-        : path.resolve(targetRepo, "documentation", `changes-${todayStr}.png`);
-      const rootImgPath = path.resolve(targetRepo, "git_diff_evidence.png");
-      const fallbackPath = path.resolve(__dirname, "git_diff_evidence.png");
+      const docImgPath = targetRepo
+        ? customFile
+          ? path.resolve(targetRepo, "documentation", customFile)
+          : path.resolve(targetRepo, "documentation", `changes-${todayStr}.png`)
+        : "";
+      const rootImgPath = targetRepo
+        ? path.resolve(targetRepo, "git_diff_evidence.png")
+        : "";
+      const dataDiffPath = path.resolve(luniteGetEvidenceDir(), `changes-${todayStr}.png`);
+      const fallbackPath = path.resolve(luniteGetEvidenceDir(), "git_diff_evidence.png");
 
-      const actualPath = fs.existsSync(docImgPath)
+      const actualPath = docImgPath && fs.existsSync(docImgPath)
         ? docImgPath
-        : fs.existsSync(rootImgPath)
+        : rootImgPath && fs.existsSync(rootImgPath)
           ? rootImgPath
-          : fs.existsSync(fallbackPath)
-            ? fallbackPath
-            : null;
+          : fs.existsSync(dataDiffPath)
+            ? dataDiffPath
+            : fs.existsSync(fallbackPath)
+              ? fallbackPath
+              : null;
 
       if (actualPath) {
         res.writeHead(200, { "Content-Type": "image/png" });
@@ -4099,7 +4373,7 @@ Rincian Pekerjaan:
         return;
       }
       const safeName = path.basename(fileParam);
-      const targetFile = path.resolve(process.cwd(), "evidence", safeName);
+      const targetFile = path.resolve(luniteGetEvidenceDir(), safeName);
       if (fs.existsSync(targetFile)) {
         const ext = path.extname(safeName).toLowerCase();
         const mime =
@@ -4127,18 +4401,7 @@ Rincian Pekerjaan:
         const matches = imageBase64.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
         const rawBase64 = matches ? matches[2] : imageBase64;
         const buffer = Buffer.from(rawBase64, "base64");
-        const evidenceDir = path.resolve(process.cwd(), "evidence");
-        if (!fs.existsSync(evidenceDir)) {
-          fs.mkdirSync(evidenceDir, { recursive: true });
-        }
-        const ext =
-          fileName && path.extname(fileName) ? path.extname(fileName) : ".png";
-        const prefix = role === "programmer" ? "programmer_evidence" : "support_evidence";
-        const targetPath = path.resolve(
-          evidenceDir,
-          `${prefix}_${Date.now()}${ext}`,
-        );
-        fs.writeFileSync(targetPath, buffer);
+        const targetPath = luniteSaveEvidenceBuffer(buffer, { fileName, role });
         console.log(`[+] [Lunar] Saved ${role} evidence image to: ${targetPath}`);
 
         sendJson({
@@ -4178,6 +4441,50 @@ Rincian Pekerjaan:
         }
       } catch (err) {
         sendJson({ found: false, error: err.message });
+      }
+      return;
+    }
+
+    // 6a. Prepare Auto-Fill Payload Endpoint (Electron Built-in Portal Auto-Fill)
+    if (req.method === "POST" && url.pathname === "/api/prepare-autofill") {
+      const body = await readBody();
+      try {
+        const settings = getEffectiveSettings();
+        const resolvedRepoPath =
+          body.repoPath !== undefined ? body.repoPath : currentRepoPath;
+        const prepared = await lunitePrepareTicketPayload(
+          {
+            role: body.role || "programmer",
+            namaPengadu: body.namaPengadu,
+            petugasValue: body.petugasValue,
+            unitValue: body.unitValue,
+            jenisAduanValue: body.jenisAduanValue,
+            statusValue: body.statusValue || "1",
+            dilanjutkanValue: body.dilanjutkanValue || "",
+            noRm: body.noRm || "-",
+            isiKomplain: body.isiKomplain,
+            screenshotPath: body.screenshotPath,
+            portalUsername: body.portalUsername || settings.portalUsername,
+            repoPath: resolvedRepoPath,
+            waktuPenerimaan: body.waktuPenerimaan,
+            waktuPenyelesaian: body.waktuPenyelesaian,
+            timestampAnchor: body.timestampAnchor || "selesai",
+            randomDelta: Boolean(body.randomDelta),
+            customDurationMinutes: body.customDurationMinutes || null,
+          },
+          settings,
+        );
+
+        sendJson({
+          success: true,
+          portalUrl: body.portalUrl || settings.portalUrl || "http://192.168.0.152/it/",
+          portalUsername: body.portalUsername || settings.portalUsername || "",
+          portalPassword: body.portalPassword || settings.portalPassword || "",
+          prepared,
+        });
+      } catch (err) {
+        console.error("[!] Error in /api/prepare-autofill:", err);
+        sendJson({ success: false, error: err.message }, 500);
       }
       return;
     }
@@ -4350,7 +4657,7 @@ Rincian Pekerjaan:
   });
 
   server.on("error", (err) => {
-    if (err.code === "EADDRINUSE") {
+    if (err.code === "EADDRINUSE" && openBrowser) {
       console.log(
         `\n[*] [Lunar] Server sudah aktif berjalan pada port ${port}.`,
       );
@@ -4360,7 +4667,7 @@ Rincian Pekerjaan:
         ? `start http://localhost:${port}`
         : `xdg-open http://localhost:${port}`;
       exec(openCmd, () => {});
-    } else {
+    } else if (err.code !== "EADDRINUSE") {
       console.error("[!] [Lunar] Server error:", err);
     }
   });
@@ -4370,25 +4677,30 @@ Rincian Pekerjaan:
     "lunar_sipangaduan_ui_session.json"
   );
 
-  process.on("SIGINT", () => {
-    try {
-      if (fs.existsSync(lunarSessionFile)) {
-        fs.unlinkSync(lunarSessionFile);
-      }
-    } catch (_) {}
-    process.exit(0);
-  });
+  if (openBrowser) {
+    process.on("SIGINT", () => {
+      try {
+        if (fs.existsSync(lunarSessionFile)) {
+          fs.unlinkSync(lunarSessionFile);
+        }
+      } catch (_) {}
+      process.exit(0);
+    });
+  }
 
-  server.listen(port, "0.0.0.0", () => {
+  server.listen(port, host, () => {
+    const addr = server.address();
+    const activePort = typeof addr === "object" && addr ? addr.port : port;
     const localIp = getLocalNetworkIp();
     console.log("\n======================================================");
     console.log("         🌙 LUNAR IT DOCUMENTATION PORTAL");
     console.log("======================================================\n");
-    console.log(`[+] [Lunar] Web UI (Lokal PC ini): http://localhost:${port}`);
-    console.log(`[+] [Lunar] Web UI (Jaringan LAN): http://${localIp}:${port}`);
-    console.log(
-      `[*] [Lunar] Buka link LAN di atas dari PC lain di jaringan RS untuk akses langsung.`,
-    );
+    console.log(`[+] [Lunar] Web UI (Lokal PC ini): http://localhost:${activePort}`);
+    if (host === "0.0.0.0") {
+      console.log(`[+] [Lunar] Web UI (Jaringan LAN): http://${localIp}:${activePort}`);
+    }
+
+    if (!openBrowser) return;
 
     let lunarIsWatchRestart = false;
     try {
@@ -4416,8 +4728,8 @@ Rincian Pekerjaan:
     if (lunarShouldOpen) {
       const isWindows = process.platform === "win32";
       const openCmd = isWindows
-        ? `start http://localhost:${port}`
-        : `xdg-open http://localhost:${port}`;
+        ? `start http://localhost:${activePort}`
+        : `xdg-open http://localhost:${activePort}`;
       exec(openCmd, () => {});
     } else if (lunarIsWatchRestart) {
       console.log(
@@ -4427,6 +4739,23 @@ Rincian Pekerjaan:
   });
 
   return server;
+}
+
+/*
+ * Territory: luniteStartDocumentationServer — Starts the documentation HTTP server asynchronously and resolves its bound port.
+ */
+export function luniteStartDocumentationServer(options = {}) {
+  return new Promise((resolve, reject) => {
+    const server = startDocumentationServer(options);
+    server.once("listening", () => {
+      const addr = server.address();
+      const boundPort = typeof addr === "object" && addr ? addr.port : options.port || 3721;
+      resolve({ server, port: boundPort });
+    });
+    server.once("error", (err) => {
+      reject(err);
+    });
+  });
 }
 
 // ---------------------------------------------------------

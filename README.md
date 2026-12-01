@@ -108,27 +108,29 @@ Buka `lunar_settings.json` dan sesuaikan nilainya untuk **Track Programmer**:
 
 ---
 
-## 🚀 Panduan Menjalankan
+## 🚀 Panduan Instalasi & Menjalankan (Aplikasi Desktop Electron)
 
-### Cara Cepat (1-Click Launcher):
-- **Linux / macOS:**
-  ```bash
-  ./start_ui.sh
-  ```
-- **Windows (Command Prompt / Double Click):**
-  Cukup klik dua kali (*double-click*) file:
-  ```text
-  start_ui.bat
-  ```
-- **Windows (PowerShell):**
-  ```powershell
-  .\start_ui.ps1
-  ```
+### Untuk Pengguna / Tim IT (Installer Praktis):
+1. Jalankan **`Lunar Si-Pangaduan-Setup-2.0.0.exe`** (installer Windows dengan shortcut Desktop & Start Menu) atau **`Lunar Si-Pangaduan-2.0.0-Portable.exe`** (langsung jalan tanpa instalasi).
+2. Buka **⚙️ Pengaturan & Akun**, masukkan **NIK / Password Si-Pangaduan** Anda (dan opsional Gemini API Key), lalu klik **💾 Simpan ke Lokal** (tersimpan aman di `AppData\Roaming\Lunar Si-Pangaduan`).
+3. Siapkan isi laporan di panel kiri, lalu klik **⚡ Auto-Fill ke Si-Pangaduan** — formulir di panel portal kanan akan terisi otomatis beserta lampiran gambar; periksa, ketik **CAPTCHA**, dan klik **Simpan** secara manual!
 
-> ⚡ **Live-Reload & Watch Mode Aktif:** Seluruh runner di atas menjalankan mode *watch* dan *live-reload*. Setiap perubahan pada UI (`ui/index.html`), template (`it_templates.json`), atau skrip backend (`documentation_it.mjs`) akan secara instan menyegarkan (*auto-refresh*) halaman antarmuka di peramban tanpa perlu restart manual atau menekan F5!
+### Untuk Pengembang (Mode Development):
+```bash
+# Jalankan aplikasi desktop Electron
+npm start
 
-Dashboard web akan otomatis terbuka di browser pada alamat:
-👉 **`http://localhost:3721`**
+# Bangun installer Windows (.exe Setup & Portable) ke folder dist/
+npm run dist:win
+
+# Jalankan pengujian Colosseum
+npm test
+```
+
+### Mode Web Browser Klasik (Opsional):
+```bash
+npm run web
+```
 
 ---
 

@@ -3,8 +3,10 @@
 # / >[CRIMSON+]>   "Hands off, unless you're Miharin."
 
 node_modules/
+dist/
 *_evidence.png
 evidence/
 .DS_Store
 *.log
 lunar_settings.json
+.lunar_browser_profile/

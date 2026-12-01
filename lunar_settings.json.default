@@ -29,5 +29,8 @@
   "nama": "Programmer",
   "defaultUnit": "44",
   "defaultJenisAduan": "4",
-  "autoSyncPortalOptions": true
+  "autoSyncPortalOptions": true,
+  "humanBehavior": true,
+  "humanSpeed": "natural",
+  "usePersistentProfile": true
 }

@@ -1,26 +1,88 @@
 {
   "name": "lunar-sipangaduan",
-  "version": "1.0.0",
-  "description": "Lunar Si-Pangaduan Automation & Documentation Dashboard for Hospital IT & Programmers",
-  "main": "documentation_it.mjs",
+  "version": "2.0.0",
+  "description": "Lunar Si-Pangaduan Auto-Fill Desktop Workspace for Hospital IT & Programmers",
+  "main": "electron/lunite_main.mjs",
   "type": "module",
   "scripts": {
-    "start": "node --watch documentation_it.mjs",
+    "start": "electron electron/lunite_main.mjs",
+    "electron": "electron electron/lunite_main.mjs",
+    "web": "node --watch documentation_it.mjs",
     "dev": "node --watch documentation_it.mjs",
     "cli": "node documentation_it.mjs --cli",
     "programmer": "node documentation_it.mjs --programmer --ai",
-    "it-support": "node documentation_it.mjs --it-support"
+    "it-support": "node documentation_it.mjs --it-support",
+    "test": "node --test colosseum/*.test.mjs",
+    "dist:dir": "electron-builder --win --dir",
+    "dist:win": "electron-builder --win nsis portable"
   },
   "keywords": [
     "lunar",
-    "automation",
+    "autofill",
     "si-pangaduan",
     "hospital-it",
-    "playwright"
+    "electron"
   ],
   "author": "Miharin & Luna",
   "license": "MIT",
-  "dependencies": {
+  "optionalDependencies": {
     "playwright-core": "^1.40.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.lunar.sipangaduan",
+    "productName": "Lunar Si-Pangaduan",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "documentation_it.mjs",
+      "lunite_human_behavior.mjs",
+      "lunar_settings.json.default",
+      "it_templates.json",
+      "portal_options.json",
+      "ui/**/*",
+      "electron/**/*",
+      "!node_modules/playwright-core/**",
+      "!lunar_settings.json",
+      "!.lunar_browser_profile/**",
+      "!evidence/**",
+      "!colosseum/**",
+      "!documentation/**",
+      "!unsloth-tmp/**",
+      "!dist/**",
+      "!*.png"
+    ],
+    "win": {
+      "icon": "electron/assets/lunite_icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Lunar Si-Pangaduan",
+      "artifactName": "Lunar Si-Pangaduan-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "Lunar Si-Pangaduan-${version}-Portable.exe"
+    }
   }
 }

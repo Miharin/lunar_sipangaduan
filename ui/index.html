@@ -71,13 +71,19 @@
             backdrop-filter: blur(16px);
             border: none;
             box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
-            padding: 16px 32px;
+            padding: 12px 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 10px 16px;
             position: sticky;
             top: 0;
             z-index: 50;
+        }
+
+        body.lunite-electron-body header {
+            padding: 10px 18px;
         }
 
         .brand {
@@ -114,8 +120,9 @@
 
         .status-strip {
             display: flex;
-            gap: 12px;
+            gap: 10px;
             align-items: center;
+            flex-wrap: wrap;
         }
 
         .pill {
@@ -190,15 +197,239 @@
 
         .workspace-grid {
             display: grid;
-            grid-template-columns: 440px 1fr;
+            grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
             gap: 24px;
             align-items: start;
+            width: 100%;
+            min-width: 0;
+        }
+
+        .workspace-grid > * {
+            min-width: 0;
+            max-width: 100%;
         }
 
         @media (max-width: 1080px) {
             .workspace-grid {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
             }
+        }
+
+        /* Lunite Electron Split-Screen & Portal Workspace (Zero-Border Surface Law) */
+        .lunite-app-shell {
+            flex: 1;
+            display: flex;
+            width: 100%;
+            min-height: 0;
+            min-width: 0;
+            position: relative;
+        }
+
+        .lunite-dashboard-pane {
+            flex: 1;
+            min-width: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            container-type: inline-size;
+            container-name: lunite-dash;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .lunite-dashboard-pane .glass-card,
+        .lunite-dashboard-pane .field-group,
+        .lunite-dashboard-pane .template-section,
+        .lunite-dashboard-pane .template-grid,
+        .lunite-dashboard-pane .diff-preview-box,
+        .lunite-dashboard-pane .search-select-wrapper,
+        .lunite-dashboard-pane .search-select-trigger,
+        .lunite-dashboard-pane .lunite-fusion-card,
+        .lunite-dashboard-pane #commits-list-wrapper,
+        .lunite-dashboard-pane #commit-merge-summary-bar,
+        .lunite-dashboard-pane .bottom-bar {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        @container lunite-dash (max-width: 980px) {
+            .workspace-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+            main {
+                padding: 16px 18px;
+                gap: 16px;
+            }
+            .glass-card {
+                padding: 18px;
+            }
+            .track-tabs {
+                width: 100%;
+                flex-wrap: wrap;
+            }
+            .tab-btn {
+                flex: 1;
+                justify-content: center;
+                padding: 9px 14px;
+                font-size: 13px;
+            }
+            .bottom-bar {
+                padding: 12px 16px;
+                flex-wrap: wrap;
+                gap: 10px;
+                bottom: 10px;
+            }
+            .bottom-bar .btn {
+                padding: 9px 14px;
+                font-size: 12px;
+            }
+        }
+
+        .lunite-app-shell.mode-split .lunite-dashboard-pane {
+            flex: 0 0 var(--lunite-split-width, 48%);
+            min-width: 320px;
+        }
+
+        .lunite-app-shell.mode-dashboard .lunite-dashboard-pane {
+            flex: 1 1 100%;
+        }
+
+        .lunite-app-shell.mode-dashboard .lunite-split-resizer,
+        .lunite-app-shell.mode-dashboard .lunite-portal-pane {
+            display: none;
+        }
+
+        .lunite-app-shell.mode-portal .lunite-dashboard-pane,
+        .lunite-app-shell.mode-portal .lunite-split-resizer {
+            display: none;
+        }
+
+        .lunite-app-shell.mode-portal .lunite-portal-pane {
+            flex: 1 1 100%;
+        }
+
+        .lunite-split-resizer {
+            width: 8px;
+            cursor: col-resize;
+            background: rgba(15, 11, 23, 0.9);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.18s ease;
+            flex-shrink: 0;
+            border: none;
+        }
+
+        .lunite-app-shell.mode-split .lunite-split-resizer {
+            display: flex;
+        }
+
+        .lunite-split-resizer::after {
+            content: "";
+            width: 3px;
+            height: 46px;
+            border-radius: 999px;
+            background: rgba(225, 29, 72, 0.45);
+            transition: background 0.18s ease, height 0.18s ease;
+        }
+
+        .lunite-split-resizer:hover::after,
+        .lunite-split-resizer.dragging::after {
+            background: rgba(251, 113, 133, 0.95);
+            height: 76px;
+        }
+
+        .lunite-portal-pane {
+            flex: 1;
+            min-width: 320px;
+            display: none;
+            flex-direction: column;
+            background: #0c0914;
+            box-shadow: inset 6px 0 24px rgba(0, 0, 0, 0.45);
+        }
+
+        .lunite-app-shell.is-electron .lunite-portal-pane {
+            display: flex;
+        }
+
+        .lunite-portal-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 10px 14px;
+            background: rgba(18, 13, 28, 0.96);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+            flex-shrink: 0;
+            border: none;
+            min-width: 0;
+        }
+
+        .lunite-portal-url-pill {
+            flex: 1;
+            min-width: 0;
+            background: rgba(9, 8, 14, 0.85);
+            border-radius: 10px;
+            padding: 6px 12px;
+            font-size: 11.5px;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            box-shadow: var(--shadow-sunken);
+            border: none;
+        }
+
+        .lunite-portal-host {
+            flex: 1;
+            width: 100%;
+            min-height: 200px;
+            position: relative;
+            background: #0b0912;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-sub);
+            font-size: 12.5px;
+        }
+
+        .lunite-layout-switcher {
+            background: var(--bg-sunken);
+            padding: 4px;
+            border-radius: 9999px;
+            display: none;
+            align-items: center;
+            gap: 4px;
+            box-shadow: var(--shadow-sunken);
+            border: none;
+        }
+
+        .lunite-layout-switcher.visible {
+            display: inline-flex;
+        }
+
+        .lunite-layout-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 5px 12px;
+            border-radius: 9999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+
+        .lunite-layout-btn.active {
+            background: linear-gradient(135deg, #e11d48, #8b5cf6);
+            color: #fff;
+            box-shadow: 0 3px 12px rgba(225, 29, 72, 0.4);
+        }
+
+        body.lunite-electron-body {
+            height: 100vh;
+            overflow: hidden;
         }
 
         .glass-card {
@@ -1055,10 +1286,22 @@
             <div class="brand-icon">🌙</div>
             <div class="brand-text">
                 <h1>Lunar IT</h1>
-                <p>Si-Pangaduan Bridge • Automated Ticket Dispatcher</p>
+                <p>Si-Pangaduan Bridge • Live Auto-Fill Workspace</p>
             </div>
         </div>
         <div class="status-strip">
+            <!-- Layout Switcher (Electron Split-Screen / Tab Toggle) -->
+            <div id="lunite-layout-switcher" class="lunite-layout-switcher">
+                <button type="button" class="lunite-layout-btn active" data-layout="split" onclick="luniteSetWorkspaceLayout('split')">
+                    ◫ Split
+                </button>
+                <button type="button" class="lunite-layout-btn" data-layout="dashboard" onclick="luniteSetWorkspaceLayout('dashboard')">
+                    📝 Dashboard
+                </button>
+                <button type="button" class="lunite-layout-btn" data-layout="portal" onclick="luniteSetWorkspaceLayout('portal')">
+                    🌐 Portal
+                </button>
+            </div>
             <!-- User Switcher -->
             <div class="pill" style="gap:8px;">
                 <span>👤</span>
@@ -1079,6 +1322,8 @@
         </div>
     </header>
 
+    <div id="lunite-app-shell" class="lunite-app-shell">
+        <div id="lunite-dashboard-pane" class="lunite-dashboard-pane">
     <main>
         <!-- Track Tabs -->
         <div class="track-tabs">
@@ -1724,27 +1969,23 @@
             </div>
         </div>
 
-        <!-- Staged Batch Queue Panel (Multiple Reports) -->
+        <!-- Staged Batch Queue Panel (Manual Step-by-Step Auto-Fill) -->
         <section id="lunite-batch-queue-panel" class="lunite-queue-panel" style="display:none;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                     <span style="font-size:15px; font-weight:800; color:var(--text-main);">📋 Antrean Laporan Batch</span>
                     <span id="lunite-queue-count" class="pill"
                         style="background:rgba(139, 92, 246, 0.25); color:#ddd6fe; font-weight:700; border:none;">0 Laporan</span>
-                    <span style="font-size:11.5px; color:var(--text-muted);">Kirim banyak tiket sekaligus dalam 1x login Playwright</span>
+                    <span style="font-size:11.5px; color:var(--text-muted);">Pilih & klik Auto-Fill satu per satu secara manual sebelum simpan</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <button type="button" class="btn btn-secondary" style="padding:7px 14px; font-size:12px; color:#fda4af;"
                         onclick="luniteClearBatchQueue()">
                         🗑️ Kosongkan
                     </button>
-                    <button type="button" class="btn btn-primary" style="padding:7px 14px; font-size:12px;"
-                        onclick="luniteSubmitBatchQueue(false)">
-                        🔍 Review Semua (1x Login)
-                    </button>
                     <button type="button" class="btn btn-emerald" style="padding:7px 14px; font-size:12px;"
-                        onclick="luniteSubmitBatchQueue(true)">
-                        ⚡ Kirim Semua Otomatis
+                        onclick="luniteAutoFillNextQueuedItem()">
+                        ▶️ Auto-Fill Item Berikutnya
                     </button>
                 </div>
             </div>
@@ -1768,15 +2009,37 @@
                     onclick="luniteAddOrUpdateQueueFromForm()">
                     ➕ Tambah ke Antrean
                 </button>
-                <button class="btn btn-primary" onclick="submitToPortal(false)">
-                    🚀 Buka di Si-Pangaduan (Review Mode)
-                </button>
-                <button class="btn btn-emerald" onclick="submitToPortal(true)">
-                    ⚡ Kirim Langsung (Auto Simpan)
+                <button class="btn btn-emerald" id="btn-lunite-autofill" onclick="luniteTriggerAutoFill()">
+                    ⚡ Auto-Fill ke Si-Pangaduan
                 </button>
             </div>
         </div>
     </main>
+        </div>
+
+        <!-- Draggable Split Resizer -->
+        <div id="lunite-split-resizer" class="lunite-split-resizer" title="Geser untuk mengatur lebar panel"></div>
+
+        <!-- Live Embedded Si-Pangaduan Portal Pane -->
+        <section id="lunite-portal-pane" class="lunite-portal-pane">
+            <div class="lunite-portal-toolbar">
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <button type="button" class="btn-mini btn-mini-secondary" title="Kembali"
+                        onclick="lunitePortalControl('back')">◀</button>
+                    <button type="button" class="btn-mini btn-mini-secondary" title="Muat Ulang Halaman"
+                        onclick="lunitePortalControl('reload')">🔄</button>
+                    <button type="button" class="btn-mini btn-mini-primary" title="Buka Formulir Pengaduan"
+                        onclick="lunitePortalControl('open_form')">📝 Formulir</button>
+                </div>
+                <div id="lunite-portal-url-pill" class="lunite-portal-url-pill">http://192.168.0.152/it/</div>
+                <span id="lunite-portal-route-badge" class="pill"
+                    style="padding:4px 10px; font-size:11px; background:rgba(16,185,129,0.18); color:#6ee7b7; border:none;">Live Portal</span>
+            </div>
+            <div id="lunite-portal-host" class="lunite-portal-host">
+                <span>🌙 Memuat Si-Pangaduan di panel terintegrasi...</span>
+            </div>
+        </section>
+    </div>
 
     <!-- Modal Loading Overlay -->
     <div class="modal-overlay" id="modal-loading">
@@ -1956,6 +2219,29 @@
                 </div>
             </div>
 
+            <!-- Konfigurasi Perilaku Manusia (Human Behavior Automation) -->
+            <div class="field-group" style="padding:12px; background:rgba(255,255,255,0.025); border:none; border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,0.22);">
+                <label class="field-label" style="font-size:12.5px; color:#fda4af; margin-bottom:8px;">🌙 Mode Otomasi Perilaku Manusia (Human Behavior)</label>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div>
+                        <label class="field-label" for="setting-human-speed" style="font-size:11px;">Kecepatan Interaksi:</label>
+                        <select id="setting-human-speed" class="input-select" style="font-size:11.5px; padding:6px 8px; width:100%;">
+                            <option value="natural">🧍 Natural Human (Direkomendasikan)</option>
+                            <option value="brisk">⚡ Brisk Human (Lebih Cepat)</option>
+                            <option value="instant">🤖 Instant (Tanpa Jeda)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label" for="setting-persistent-profile" style="font-size:11px;">Profil Browser Persisten:</label>
+                        <select id="setting-persistent-profile" class="input-select" style="font-size:11.5px; padding:6px 8px; width:100%;">
+                            <option value="true">🍪 Aktif (Simpan Cookie & Sesi)</option>
+                            <option value="false">🧼 Sesi Baru Setiap Jalan</option>
+                        </select>
+                    </div>
+                </div>
+                <span style="display:block; font-size:10.5px; color:var(--text-sub); margin-top:6px;">Mensimulasikan kurva kursor mouse, scroll halus, ketikan per huruf, serta klik dropdown alami seperti pengguna manusia.</span>
+            </div>
+
             <div style="display:flex; justify-content:space-between; gap:12px; margin-top:8px;">
                 <button class="btn btn-secondary" style="font-size:12px;" onclick="syncOptionsFromPortal()">
                     🔄 Sinkronkan Unit dari Web
@@ -2132,11 +2418,18 @@
             <!-- Manual Custom Path Input -->
             <div class="field-group">
                 <label class="field-label" for="input-custom-repo-path">
-                    <span>Ketik atau Paste Path Repositori Lain</span>
+                    <span>Ketik atau Pilih Folder Repositori</span>
                     <span style="font-size:11px; color:var(--crimson-light);">Linux / Windows</span>
                 </label>
-                <input type="text" id="input-custom-repo-path" class="input-text"
-                    placeholder="Misal: /home/miharin/Documents/Project/nama_project atau D:\Projects\...">
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <input type="text" id="input-custom-repo-path" class="input-text" style="flex:1;"
+                        placeholder="Misal: D:\Projects\fe_remedis_ranap">
+                    <button type="button" id="btn-browse-repo-folder" class="btn btn-secondary"
+                        style="display:none; padding:10px 14px; font-size:12px; white-space:nowrap;"
+                        onclick="luniteBrowseProjectFolder()">
+                        📁 Browse...
+                    </button>
+                </div>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
@@ -2217,8 +2510,10 @@
                 await lunar_refreshOllamaModels(false);
 
                 updateProjectDisplay();
-                await lunar_fetchRecentCommits(true);
-                generateDiffCard();
+                if (currentRepoPath) {
+                    await lunar_fetchRecentCommits(true);
+                    generateDiffCard();
+                }
                 setTimestampAnchor(currentTimestampAnchor);
                 const toggleRandomEl = document.getElementById('toggle-random-delta');
                 if (toggleRandomEl) {
@@ -2235,17 +2530,19 @@
         }
 
         function updateProjectDisplay() {
-            const repoBase = initData.repoName || currentRepoPath.split(/[/\\]/).pop() || 'fe_remedis_ranap';
+            const repoBase = initData.repoName || (currentRepoPath ? currentRepoPath.split(/[/\\]/).pop() : '') || 'Belum Pilih Project';
             document.getElementById('label-repo').textContent = repoBase;
             const badgeRepo = document.getElementById('badge-active-repo');
             if (badgeRepo) badgeRepo.textContent = repoBase;
             const pathLine = document.getElementById('preview-repo-path');
-            if (pathLine) pathLine.textContent = currentRepoPath;
+            if (pathLine) pathLine.textContent = currentRepoPath || 'Klik untuk memilih folder project Git (atau beralih ke IT Support Track)';
 
             if (initData.commit) {
                 document.getElementById('label-commit').textContent = `Commit: ${initData.commit.hash} - ${initData.commit.msg}`;
             } else {
-                document.getElementById('label-commit').textContent = 'Tidak ada riwayat commit git di path ini';
+                document.getElementById('label-commit').textContent = currentRepoPath
+                    ? 'Tidak ada riwayat commit git di path ini'
+                    : 'Belum ada repositori Git terpilih';
             }
         }
 
@@ -2331,6 +2628,17 @@
                 return;
             }
             switchProjectTo(val);
+        }
+
+        async function luniteBrowseProjectFolder() {
+            if (!window.luniteElectron || typeof window.luniteElectron.pickProjectFolder !== 'function') {
+                return;
+            }
+            const res = await window.luniteElectron.pickProjectFolder(currentRepoPath || '');
+            if (res && !res.canceled && res.path) {
+                document.getElementById('input-custom-repo-path').value = res.path;
+                switchProjectTo(res.path);
+            }
         }
 
         function getActiveProfile() {
@@ -3227,6 +3535,14 @@
             if (localModelSelect) localModelSelect.value = appSettings.localModel || 'qwen2.5-coder:7b';
             const ollamaUrlInput = document.getElementById('setting-ollama-url');
             if (ollamaUrlInput) ollamaUrlInput.value = appSettings.ollamaUrl || 'http://127.0.0.1:11434';
+            const humanSpeedSelect = document.getElementById('setting-human-speed');
+            if (humanSpeedSelect) {
+                humanSpeedSelect.value = appSettings.humanBehavior === false ? 'instant' : (appSettings.humanSpeed || 'natural');
+            }
+            const persistentProfileSelect = document.getElementById('setting-persistent-profile');
+            if (persistentProfileSelect) {
+                persistentProfileSelect.value = appSettings.usePersistentProfile === false ? 'false' : 'true';
+            }
 
             if (isNew) {
                 document.getElementById('modal-profile-select').value = '__new__';
@@ -3259,6 +3575,11 @@
             const inputLocalModel = localModelEl ? localModelEl.value : (appSettings.localModel || 'qwen2.5-coder:7b');
             const ollamaUrlEl = document.getElementById('setting-ollama-url');
             const inputOllamaUrl = ollamaUrlEl ? ollamaUrlEl.value.trim() : (appSettings.ollamaUrl || 'http://127.0.0.1:11434');
+            const humanSpeedEl = document.getElementById('setting-human-speed');
+            const inputHumanSpeed = humanSpeedEl ? humanSpeedEl.value : (appSettings.humanSpeed || 'natural');
+            const inputHumanBehavior = inputHumanSpeed !== 'instant';
+            const persistentProfileEl = document.getElementById('setting-persistent-profile');
+            const inputPersistentProfile = persistentProfileEl ? persistentProfileEl.value !== 'false' : (appSettings.usePersistentProfile !== false);
 
             let profiles = appSettings.profiles || [];
             let existingIdx = profiles.findIndex(p => p.nama === inputNama || p.id === selUserVal || p.nama === selUserVal);
@@ -3296,6 +3617,9 @@
                 aiMode: inputAiMode,
                 localModel: inputLocalModel,
                 ollamaUrl: inputOllamaUrl,
+                humanBehavior: inputHumanBehavior,
+                humanSpeed: inputHumanSpeed,
+                usePersistentProfile: inputPersistentProfile,
                 activeProfile: inputNama,
                 defaultNama: inputNama,
                 nama: inputNama,
@@ -3903,10 +4227,10 @@
                 const bg = isChecked ? 'rgba(139, 92, 246, 0.22)' : 'rgba(255, 255, 255, 0.03)';
                 const border = isChecked ? '1px solid rgba(139, 92, 246, 0.5)' : '1px solid rgba(255, 255, 255, 0.05)';
                 html += `
-                    <label class="commit-item-row" style="display:flex; align-items:center; gap:9px; padding:6px 10px; border-radius:8px; cursor:pointer; background:${bg}; border:${border}; transition:all 0.15s ease;">
-                        <input type="checkbox" value="${escapeHtml(c.hash)}" ${isChecked ? 'checked' : ''} onchange="lunar_toggleCommitSelection('${escapeHtml(c.hash)}')" style="cursor:pointer; width:15px; height:15px; accent-color:#8b5cf6;">
-                        <span class="badge" style="background:${isChecked ? '#8b5cf6' : '#475569'}; color:#fff; padding:2px 6px; border-radius:4px; font-size:10.5px; font-family:monospace; font-weight:700;">${escapeHtml(c.hash)}</span>
-                        <span style="flex:1; font-size:11.5px; color:#e2e8f0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(c.msg)}">${escapeHtml(c.msg)}</span>
+                    <label class="commit-item-row" style="display:flex; align-items:center; gap:9px; padding:6px 10px; border-radius:8px; cursor:pointer; background:${bg}; border:${border}; transition:all 0.15s ease; min-width:0; max-width:100%;">
+                        <input type="checkbox" value="${escapeHtml(c.hash)}" ${isChecked ? 'checked' : ''} onchange="lunar_toggleCommitSelection('${escapeHtml(c.hash)}')" style="cursor:pointer; width:15px; height:15px; accent-color:#8b5cf6; flex-shrink:0;">
+                        <span class="badge" style="background:${isChecked ? '#8b5cf6' : '#475569'}; color:#fff; padding:2px 6px; border-radius:4px; font-size:10.5px; font-family:monospace; font-weight:700; flex-shrink:0;">${escapeHtml(c.hash)}</span>
+                        <span style="flex:1; min-width:0; font-size:11.5px; color:#e2e8f0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(c.msg)}">${escapeHtml(c.msg)}</span>
                         ${c.isToday ? '<span style="background:rgba(34,197,94,0.22); color:#4ade80; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:700; flex-shrink:0;">Hari Ini</span>' : ''}
                         <span style="font-size:10.5px; color:#94a3b8; font-family:monospace; flex-shrink:0;">${escapeHtml(c.relativeDate)}</span>
                     </label>
@@ -4881,7 +5205,8 @@
                                 <span class="tpl-badge" style="color:#c4b5fd;">${item.role === 'programmer' ? '💻 Dev' : '🛠️ Support'}</span>
                                 <span class="tpl-badge" style="color:${statusColor}; background:${statusBg};">${escapeHtml(item.statusMessage || 'Siap')}</span>
                             </div>
-                            <div style="display:flex; gap:4px;">
+                            <div style="display:flex; gap:4px; align-items:center;">
+                                <button type="button" class="btn-mini btn-mini-primary" style="padding:3px 9px; font-size:10.5px;" title="Auto-Fill item ini ke Si-Pangaduan" onclick="luniteAutoFillQueueItem(${idx})">⚡ Auto-Fill</button>
                                 <button type="button" class="btn-icon-subtle" title="Muat ke Form untuk Edit" onclick="luniteLoadQueueItemToForm(${idx})">✏️</button>
                                 <button type="button" class="btn-icon-subtle" title="Duplikat Laporan" onclick="luniteDuplicateQueueItem(${idx})">📋</button>
                                 <button type="button" class="btn-icon-subtle" title="Hapus dari Antrean" onclick="luniteRemoveQueueItem(${idx})">🗑️</button>
@@ -5023,79 +5348,136 @@
             luniteRenderBatchQueue();
         }
 
-        async function luniteSubmitBatchQueue(clickSimpan = false) {
-            if (!luniteBatchQueue.length) {
-                alert('Antrean laporan masih kosong.');
-                return;
-            }
-
+        async function luniteExecuteAutoFillPayload(payload, { queueIndex = null } = {}) {
             const modal = document.getElementById('modal-loading');
             modal.style.display = 'flex';
-            document.getElementById('modal-title').textContent = clickSimpan
-                ? `Mengirim ${luniteBatchQueue.length} Laporan (1x Login)...`
-                : `Menyiapkan Preview ${luniteBatchQueue.length} Laporan...`;
-            document.getElementById('modal-desc').textContent = clickSimpan
-                ? 'Playwright login sekali dan mengirim semua tiket antrean secara berurutan...'
-                : 'Playwright login sekali dan memotret seluruh formulir terisi untuk diperiksa...';
-
-            const activeProf = getActiveProfile();
-            const itemsPayload = luniteBatchQueue.map((item, idx) => ({
-                ...item,
-                title: `Laporan #${idx + 1} (${item.unitName || item.unitValue})`,
-                portalUsername: activeProf.portalUsername || '01229',
-                portalPassword: activeProf.portalPassword || '123456'
-            }));
+            document.getElementById('modal-title').textContent = 'Menyiapkan Auto-Fill Si-Pangaduan...';
+            document.getElementById('modal-desc').textContent = 'Menyiapkan data tiket dan mengisi kolom formulir Si-Pangaduan di panel portal...';
 
             try {
-                const res = await fetch('/api/submit-batch', {
+                if (window.luniteElectron && window.luniteElectron.isElectron) {
+                    const prepRes = await fetch('/api/prepare-autofill', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const prepData = await prepRes.json();
+                    if (!prepData.success) {
+                        throw new Error(prepData.error || 'Gagal menyiapkan data Auto-Fill.');
+                    }
+
+                    if (luniteWorkspaceLayout === 'dashboard') {
+                        luniteSetWorkspaceLayout('split');
+                    }
+
+                    const fillRes = await window.luniteElectron.autoFillPortal({
+                        portalUrl: prepData.portalUrl,
+                        portalUsername: prepData.portalUsername,
+                        portalPassword: prepData.portalPassword,
+                        prepared: prepData.prepared
+                    });
+
+                    modal.style.display = 'none';
+                    if (queueIndex !== null && luniteBatchQueue[queueIndex]) {
+                        luniteBatchQueue[queueIndex].status = 'sent';
+                        luniteBatchQueue[queueIndex].statusMessage = '⚡ Sudah Diisi';
+                        luniteSaveBatchQueueToStorage();
+                        luniteRenderBatchQueue();
+                    }
+
+                    const attachMsg = fillRes?.attachedFile ? ' + foto bukti terlampir' : '';
+                    document.getElementById('footer-status').textContent =
+                        `✨ Formulir Si-Pangaduan terisi${attachMsg}! Ketik CAPTCHA & klik Simpan di panel kanan.`;
+                    return true;
+                }
+
+                // Standalone browser fallback: open visible Playwright browser in review/manual mode
+                const res = await fetch('/api/submit', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        items: itemsPayload,
-                        clickSimpan,
-                        portalUsername: activeProf.portalUsername || '01229',
-                        portalPassword: activeProf.portalPassword || '123456'
-                    })
+                    body: JSON.stringify({ ...payload, clickSimpan: false })
                 });
                 const result = await res.json();
                 modal.style.display = 'none';
 
-                if (result.batchReviewMode && Array.isArray(result.previews)) {
-                    luniteOpenBatchReviewModal(result);
-                    document.getElementById('footer-status').textContent = `🔍 Preview ${result.previews.length} laporan batch siap diperiksa!`;
-                } else if (Array.isArray(result.results)) {
-                    result.results.forEach((r) => {
-                        if (luniteBatchQueue[r.index]) {
-                            luniteBatchQueue[r.index].status = r.success ? 'sent' : 'error';
-                            luniteBatchQueue[r.index].statusMessage = r.success ? '✅ Terkirim' : '❌ Gagal';
-                        }
-                    });
-                    luniteSaveBatchQueueToStorage();
-                    luniteRenderBatchQueue();
-                    document.getElementById('footer-status').textContent = result.message || 'Batch selesai diproses.';
-                    alert(`🎉 ${result.message || 'Batch selesai!'}`);
-                } else if (!result.success) {
-                    alert('Gagal memproses batch: ' + (result.error || 'Unknown error'));
+                if (result.success) {
+                    if (queueIndex !== null && luniteBatchQueue[queueIndex]) {
+                        luniteBatchQueue[queueIndex].status = 'sent';
+                        luniteBatchQueue[queueIndex].statusMessage = '⚡ Sudah Diisi';
+                        luniteSaveBatchQueueToStorage();
+                        luniteRenderBatchQueue();
+                    }
+                    if (result.reviewMode && result.screenshotBase64) {
+                        openRemoteReviewModal(result);
+                        document.getElementById('footer-status').textContent = '🔍 Pratinjau Si-Pangaduan Siap Diperiksa!';
+                    } else {
+                        document.getElementById('footer-status').textContent = '✅ Formulir Terisi di Browser!';
+                    }
+                    return true;
                 }
+                throw new Error(result.error || 'Terjadi kesalahan saat Auto-Fill.');
             } catch (err) {
                 modal.style.display = 'none';
-                alert('Terjadi kesalahan saat memproses batch: ' + err.message);
+                if (queueIndex !== null && luniteBatchQueue[queueIndex]) {
+                    luniteBatchQueue[queueIndex].status = 'error';
+                    luniteBatchQueue[queueIndex].statusMessage = '❌ Gagal';
+                    luniteSaveBatchQueueToStorage();
+                    luniteRenderBatchQueue();
+                }
+                alert('Gagal Auto-Fill: ' + err.message);
+                return false;
             }
         }
 
-        // 9. Submit to Si-Pangaduan (Single Report)
-        async function submitToPortal(clickSimpan = false) {
-            const modal = document.getElementById('modal-loading');
-            modal.style.display = 'flex';
-            document.getElementById('modal-title').textContent = clickSimpan ? 'Menyimpan ke Si-Pangaduan...' : 'Membuka Browser & Mengisi Formulir...';
-            document.getElementById('modal-desc').textContent = clickSimpan ? 'Menyimpan tiket dan konfirmasi ke Si-Pangaduan...' : 'Playwright sedang login ke portal dan mengisi seluruh kolom secara presisi...';
+        async function luniteAutoFillQueueItem(index) {
+            const item = luniteBatchQueue[index];
+            if (!item) return;
 
+            const activeProf = getActiveProfile();
+            const payload = {
+                role: item.role || 'it_support',
+                namaPengadu: item.namaPengadu || '',
+                petugasValue: item.petugasValue || activeProf.petugasValue || activeProf.portalUsername || '01229',
+                unitValue: item.unitValue || '44',
+                jenisAduanValue: item.jenisAduanValue || '4',
+                statusValue: item.statusValue || '1',
+                dilanjutkanValue: item.dilanjutkanValue || '',
+                noRm: item.noRm || '-',
+                isiKomplain: item.isiKomplain || '',
+                screenshotPath: item.screenshotPath || null,
+                portalUsername: activeProf.portalUsername || '01229',
+                portalPassword: activeProf.portalPassword || '123456',
+                repoPath: item.repoPath || currentRepoPath,
+                waktuPenerimaan: item.waktuPenerimaan,
+                waktuPenyelesaian: item.waktuPenyelesaian,
+                timestampAnchor: item.timestampAnchor || currentTimestampAnchor,
+                randomDelta: item.durationMode === 'strict_100' ? false : Boolean(item.randomDelta),
+                customDurationMinutes: item.customDurationMinutes || null
+            };
+
+            await luniteExecuteAutoFillPayload(payload, { queueIndex: index });
+        }
+
+        async function luniteAutoFillNextQueuedItem() {
+            if (!luniteBatchQueue.length) {
+                alert('Antrean laporan masih kosong.');
+                return;
+            }
+            const nextIndex = luniteBatchQueue.findIndex((item) => item.status !== 'sent');
+            if (nextIndex === -1) {
+                alert('Semua item di antrean sudah berstatus "Sudah Diisi". Reset/duplikat atau tambahkan laporan baru.');
+                return;
+            }
+            await luniteAutoFillQueueItem(nextIndex);
+        }
+
+        // 9. Auto-Fill Form into Live Si-Pangaduan Portal
+        async function luniteTriggerAutoFill() {
             const activeProf = getActiveProfile();
             const { waktuPenerimaan, waktuPenyelesaian } = luniteGetActiveTimestampsForPayload();
 
             let screenshotPathToSend = luniteResolveCurrentScreenshotPath();
             if (currentTrack === 'programmer' && activeEvidenceTab === 'photo' && !progPhotoPath) {
-                modal.style.display = 'none';
                 alert('Anda memilih tab Upload Foto Manual, namun belum memilih/mengunggah foto bukti. Silakan unggah foto terlebih dahulu atau beralih ke tab Diff Card.');
                 return;
             }
@@ -5103,7 +5485,6 @@
             const statusVal = document.getElementById('select-status')?.value || '1';
             const dilanjutkanVal = statusVal === '2' ? (document.getElementById('select-dilanjutkan')?.value || '') : '';
             if (statusVal === '2' && !dilanjutkanVal) {
-                modal.style.display = 'none';
                 alert('Status dipilih "Tidak Selesai", silakan pilih petugas pada kolom "Di Lanjutkan" terlebih dahulu.');
                 return;
             }
@@ -5119,7 +5500,6 @@
                 noRm: document.getElementById('input-norm').value,
                 isiKomplain: document.getElementById('textarea-komplain').value,
                 screenshotPath: screenshotPathToSend,
-                clickSimpan: clickSimpan,
                 portalUsername: activeProf.portalUsername || '01229',
                 portalPassword: activeProf.portalPassword || '123456',
                 repoPath: currentRepoPath,
@@ -5130,32 +5510,11 @@
                 customDurationMinutes: luniteActiveTemplateDurationMinutes
             };
 
-            try {
-                const res = await fetch('/api/submit', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                const result = await res.json();
+            await luniteExecuteAutoFillPayload(payload);
+        }
 
-                modal.style.display = 'none';
-                if (result.success) {
-                    if (result.reviewMode && result.screenshotBase64) {
-                        openRemoteReviewModal(result);
-                        document.getElementById('footer-status').textContent = '🔍 Pratinjau Si-Pangaduan Siap Diperiksa!';
-                    } else {
-                        document.getElementById('footer-status').textContent = clickSimpan ? '✅ Formulir Berhasil Disimpan!' : '✅ Formulir Terisi di Layar!';
-                        if (clickSimpan) {
-                            alert('🎉 Sukses! Formulir Si-Pangaduan telah berhasil disimpan.');
-                        }
-                    }
-                } else {
-                    alert('Gagal: ' + (result.error || 'Terjadi kesalahan'));
-                }
-            } catch (err) {
-                modal.style.display = 'none';
-                alert('Terjadi kesalahan saat memproses otomatisasi: ' + err.message);
-            }
+        async function submitToPortal() {
+            return luniteTriggerAutoFill();
         }
 
         // 9b. Remote Review Modal Handlers (Single & Batch)
@@ -5505,6 +5864,168 @@
             }
         });
 
+        // ---------------------------------------------------------
+        // 🌙 Lunite Electron Split-Screen & Portal View Controller
+        // ---------------------------------------------------------
+        let luniteWorkspaceLayout = 'split';
+        let luniteIsDraggingSplit = false;
+
+        function luniteHasVisibleModal() {
+            const modals = document.querySelectorAll('.modal-overlay');
+            for (const m of modals) {
+                const style = window.getComputedStyle(m);
+                if (style.display !== 'none' && style.visibility !== 'hidden') {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function luniteSyncElectronPortalBounds() {
+            if (!window.luniteElectron || !window.luniteElectron.isElectron) return;
+            const host = document.getElementById('lunite-portal-host');
+            const shouldShow =
+                Boolean(host) &&
+                luniteWorkspaceLayout !== 'dashboard' &&
+                !luniteIsDraggingSplit &&
+                !luniteHasVisibleModal();
+
+            if (!shouldShow) {
+                window.luniteElectron.setPortalBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+                return;
+            }
+
+            const rect = host.getBoundingClientRect();
+            window.luniteElectron.setPortalBounds({
+                x: Math.round(rect.left),
+                y: Math.round(rect.top),
+                width: Math.round(rect.width),
+                height: Math.round(rect.height),
+                visible: rect.width > 20 && rect.height > 20
+            });
+        }
+
+        function luniteSetWorkspaceLayout(mode = 'split') {
+            const validModes = ['split', 'dashboard', 'portal'];
+            luniteWorkspaceLayout = validModes.includes(mode) ? mode : 'split';
+            localStorage.setItem('lunite_workspace_layout', luniteWorkspaceLayout);
+
+            const shell = document.getElementById('lunite-app-shell');
+            if (shell) {
+                shell.classList.remove('mode-split', 'mode-dashboard', 'mode-portal');
+                shell.classList.add(`mode-${luniteWorkspaceLayout}`);
+            }
+
+            document.querySelectorAll('.lunite-layout-btn').forEach((btn) => {
+                btn.classList.toggle('active', btn.dataset.layout === luniteWorkspaceLayout);
+            });
+
+            requestAnimationFrame(() => luniteSyncElectronPortalBounds());
+        }
+
+        async function lunitePortalControl(action) {
+            if (!window.luniteElectron || !window.luniteElectron.isElectron) return;
+            const portalUrl = initData?.settings?.portalUrl || '';
+            await window.luniteElectron.portalAction(action, { portalUrl });
+        }
+
+        function luniteUpdatePortalToolbarState(state) {
+            if (!state) return;
+            const urlPill = document.getElementById('lunite-portal-url-pill');
+            const routeBadge = document.getElementById('lunite-portal-route-badge');
+            if (urlPill && state.url) {
+                urlPill.textContent = state.url;
+                urlPill.title = state.url;
+            }
+            if (routeBadge) {
+                if (state.isLoading) {
+                    routeBadge.textContent = '⏳ Memuat...';
+                    routeBadge.style.color = '#fcd34d';
+                    routeBadge.style.background = 'rgba(245, 158, 11, 0.18)';
+                } else if (state.routeKind === 'login') {
+                    routeBadge.textContent = '🔐 Login Portal';
+                    routeBadge.style.color = '#fda4af';
+                    routeBadge.style.background = 'rgba(225, 29, 72, 0.22)';
+                } else if (state.routeKind === 'form') {
+                    routeBadge.textContent = '📝 Siap Auto-Fill';
+                    routeBadge.style.color = '#6ee7b7';
+                    routeBadge.style.background = 'rgba(16, 185, 129, 0.22)';
+                } else {
+                    routeBadge.textContent = '🌐 Terhubung';
+                    routeBadge.style.color = '#93c5fd';
+                    routeBadge.style.background = 'rgba(59, 130, 246, 0.2)';
+                }
+            }
+        }
+
+        function luniteInitElectronWorkspace() {
+            if (!window.luniteElectron || !window.luniteElectron.isElectron) return;
+
+            document.body.classList.add('lunite-electron-body');
+            const shell = document.getElementById('lunite-app-shell');
+            const switcher = document.getElementById('lunite-layout-switcher');
+            const browseBtn = document.getElementById('btn-browse-repo-folder');
+            if (shell) shell.classList.add('is-electron');
+            if (switcher) switcher.classList.add('visible');
+            if (browseBtn) browseBtn.style.display = 'inline-flex';
+
+            const savedWidth = localStorage.getItem('lunite_split_width');
+            if (savedWidth && shell) {
+                shell.style.setProperty('--lunite-split-width', savedWidth);
+            }
+
+            const savedLayout = localStorage.getItem('lunite_workspace_layout') || 'split';
+            luniteSetWorkspaceLayout(savedLayout);
+
+            const host = document.getElementById('lunite-portal-host');
+            if (host && typeof ResizeObserver !== 'undefined') {
+                const ro = new ResizeObserver(() => luniteSyncElectronPortalBounds());
+                ro.observe(host);
+            }
+            window.addEventListener('resize', luniteSyncElectronPortalBounds);
+
+            // Hide WebContentsView cleanly whenever any modal overlay opens
+            const modalObserver = new MutationObserver(() => luniteSyncElectronPortalBounds());
+            document.querySelectorAll('.modal-overlay').forEach((m) => {
+                modalObserver.observe(m, { attributes: true, attributeFilter: ['style', 'class'] });
+            });
+
+            // Draggable vertical resizer
+            const resizer = document.getElementById('lunite-split-resizer');
+            if (resizer && shell) {
+                resizer.addEventListener('mousedown', (e) => {
+                    if (luniteWorkspaceLayout !== 'split') return;
+                    e.preventDefault();
+                    luniteIsDraggingSplit = true;
+                    resizer.classList.add('dragging');
+                    luniteSyncElectronPortalBounds();
+
+                    const onMove = (ev) => {
+                        const rect = shell.getBoundingClientRect();
+                        const pct = Math.min(72, Math.max(30, ((ev.clientX - rect.left) / rect.width) * 100));
+                        const val = `${pct.toFixed(1)}%`;
+                        shell.style.setProperty('--lunite-split-width', val);
+                        localStorage.setItem('lunite_split_width', val);
+                    };
+
+                    const onUp = () => {
+                        luniteIsDraggingSplit = false;
+                        resizer.classList.remove('dragging');
+                        window.removeEventListener('mousemove', onMove);
+                        window.removeEventListener('mouseup', onUp);
+                        luniteSyncElectronPortalBounds();
+                    };
+
+                    window.addEventListener('mousemove', onMove);
+                    window.addEventListener('mouseup', onUp);
+                });
+            }
+
+            window.luniteElectron.getPortalState().then(luniteUpdatePortalToolbarState).catch(() => {});
+            window.luniteElectron.onPortalStateChange(luniteUpdatePortalToolbarState);
+        }
+
+        luniteInitElectronWorkspace();
         fetchInitialData();
 
         // ---------------------------------------------------------
